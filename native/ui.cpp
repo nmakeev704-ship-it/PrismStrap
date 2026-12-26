@@ -77,7 +77,7 @@ bool input(const char* id,string& value,int limit,float x,float y,float w=302,Im
     I::SetNextItemWidth(w*k);
     vector<char> buf(max((int)value.size()+1,limit*4+1),0);
     copy(value.begin(),value.end(),buf.begin());
-    if(!I::InputText(id,buf.data(),buf.size(),flags))return false;
+    if(!I::InputText((string("##")+id).c_str(),buf.data(),buf.size(),flags))return false;
     string next(buf.data());int n=0;
     for(size_t i=0;i<next.size();i++)if((next[i]&0xc0)!=0x80&&++n>limit){next.resize(i);break;}
     value=next;return true;

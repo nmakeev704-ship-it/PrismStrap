@@ -22,6 +22,7 @@ static LRESULT CALLBACK procedure(HWND h,UINT m,WPARAM w,LPARAM l){
 static void check(HRESULT hr){
     if(FAILED(hr))throw std::runtime_error("Graphics HRESULT "+std::to_string(hr));
 }
+#include "snapshot.h"
 class Overlay {
     HWND h=nullptr;
     ComPtr<ID3D11Device> device;
@@ -72,13 +73,14 @@ class Overlay {
         check(device->CreateRenderTargetView(buffer.Get(),nullptr,&target));
         width=w;height=ht;
     }
-    void render(bool menu){
+    void render(bool menu,const wchar_t* png=nullptr){
         ImGui_ImplDX11_NewFrame();ImGui_ImplWin32_NewFrame();ImGui::NewFrame();
         ui.draw(menu);ImGui::Render();
         const float clear[4]{};
         context->OMSetRenderTargets(1,target.GetAddressOf(),nullptr);
         context->ClearRenderTargetView(target.Get(),clear);
         ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+        if(png)capture(device.Get(),context.Get(),chain.Get(),png);
         check(chain->Present(0,0));
     }
 public:
@@ -123,10 +125,14 @@ public:
     }
     void test(const wchar_t* data){
         ui.receive(data);resize(1280,800);
+        ui.state["nick"]="PrismPlayer";ui.state["fps"]=144;ui.state["latency"]=32;
+        bool screenshots=GetEnvironmentVariableW(L"PRISM_TEST_PREVIEWS",nullptr,0)>0;
         for(int i=0;i<7;i++){
             ui.page=i;
             for(int j=0;j<((i==4||i==6)?4:1);j++){
-                ui.module=ui.center=j;render(true);
+                ui.module=ui.center=j;
+                auto png=L".stage\\Page-"+std::to_wstring(i)+L"-"+std::to_wstring(j)+L".png";
+                render(true,screenshots?png.c_str():nullptr);
                 if(ImGui::GetDrawData()->TotalVtxCount<100)throw std::runtime_error("Empty menu");
             }
         }

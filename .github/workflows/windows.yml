@@ -16,8 +16,56 @@ jobs:
         shell: powershell
       - run: .\Test.ps1
         shell: powershell
+        env:
+          PRISM_TEST_PREVIEWS: '1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: UI
+          path: .stage/Page-*.png
+          include-hidden-files: true
       - uses: actions/upload-artifact@v4
         with:
           name: PrismStrap-x64
           path: Build/PrismStrap.exe
           if-no-files-found: error
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: prismstrap-releases
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: PrismStrap-x64
+          path: dist
+      - name: Publish the tested EXE when application files change
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- src native Modules Assets Build.ps1; then exit 0; fi
+          if git tag --points-at HEAD | grep -q '^v2\.0\.'; then exit 0; fi
+          previous=$(git tag --list 'v2.0.*' --sort=-v:refname | grep -E '^v2\.0\.[0-9]+$' | head -1 || true)
+          patch=0
+          if [[ -n "$previous" ]]; then patch=$(("${previous##*.}" + 1)); fi
+          tag="v2.0.$patch"
+          file=dist/PrismStrap.exe
+          test -s "$file"
+          if [[ "$patch" == 0 ]]; then
+            echo 'Один PrismStrap.exe для Windows x64. Новый лоадер WebView2 с кнопками «Запуск» и «Остановить», интерфейс на DirectX 11 и Dear ImGui, встроенные модули и фильтры.' > notes.md
+          else
+            git log --no-merges --format='- %s' "$previous..HEAD" -- src native Modules Assets Build.ps1 > notes.md
+          fi
+          echo >> notes.md
+          echo 'Для работы нужны .NET Framework 4.8 и Microsoft Edge WebView2 Runtime. В игре нажмите правый Shift.' >> notes.md
+          echo >> notes.md
+          echo "SHA-256 \`$(sha256sum "$file" | cut -d' ' -f1)\`" >> notes.md
+          gh release create "$tag" "$file" --target "$GITHUB_SHA" --title "PrismStrap $tag" --notes-file notes.md

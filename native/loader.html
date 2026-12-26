@@ -33,11 +33,12 @@ const states=[
 ['Останавливаем HUD…','Сохраняем настройки','Остановка'],
 ['Не удалось запустить HUD','Проверьте DirectX 11 и журнал в %LOCALAPPDATA%\\PrismStrap','Ошибка']];
 host.addEventListener('message',e=>{
- const n=Number(e.data),a=states[n];
+ const test=e.data.startsWith("test-"),n=Number(e.data.replace("test-","")),a=states[n];
  document.body.classList.toggle('live',n===2);
  ['h1','p','#state'].forEach((q,i)=>document.querySelector(q).textContent=a[i]);
  document.querySelector('#start').disabled=n!==0&&n!==4;
  document.querySelector('#stop').disabled=n!==1&&n!==2;
+ if(test&&(n===0||n===2))document.querySelector(n===0?'#start':'#stop').click();
 });
 host.postMessage('ready');
 </script></html>

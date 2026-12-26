@@ -3,11 +3,15 @@ Set-Location -LiteralPath $PSScriptRoot
 [Environment]::CurrentDirectory=$PSScriptRoot
 $exe=Join-Path $PSScriptRoot 'Build\PrismStrap.exe'
 function Check-Mode($mode,$expected){
+ try {
  $process=Start-Process -FilePath $exe -ArgumentList $mode -PassThru
- if(!$process.WaitForExit(30000)){$process.Kill();throw "Timeout: $mode"}
+ if(!$process.WaitForExit(60000)){$process.Kill();throw "Timeout: $mode"}
  if($process.ExitCode -ne $expected){
    Get-Content "$env:LOCALAPPDATA\PrismStrap\error.log" -ErrorAction SilentlyContinue
    throw "$mode failed: $($process.ExitCode)"
+ }
+ }finally{
+   if($mode -eq '--test-loader' -and (Test-Path .stage\loader-test.log)){Get-Content .stage\loader-test.log}
  }
 }
 Check-Mode '--meter' 87

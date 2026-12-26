@@ -5,6 +5,7 @@
 #include <WebView2.h>
 #include <string>
 #include <filesystem>
+#include <fstream>
 #include <comdef.h>
 using namespace Microsoft::WRL;
 using namespace std;
@@ -20,16 +21,19 @@ static int cycles=0;
 static bool testFailed=false;
 static wstring exe,profile;
 
+static void trace(const wstring& text){
+    if(testing)std::wofstream(L".stage\\loader-test.log",ios::app)<<text<<endl;
+}
 static void status(int n){
+    trace(L"state "+to_wstring(n));
     state=n;
-    if(view)view->PostWebMessageAsString(to_wstring(n).c_str());
-    if(!testing||!view)return;
-    if(n==4){testFailed=true;PostMessage(window,WM_CLOSE,0,0);}
-    if(n==2){cycles++;view->ExecuteScript(L"setTimeout(()=>document.getElementById('stop').click(),150)",nullptr);}
-    if(n==0){
-        if(cycles==2)PostMessage(window,WM_CLOSE,0,0);
-        else view->ExecuteScript(L"setTimeout(()=>document.getElementById('start').click(),150)",nullptr);
+    if(!view)return;
+    if(testing&&n==2)cycles++;
+    if(testing&&n==4)testFailed=true;
+    if(testing&&(n==4||(n==0&&cycles==2))){
+        PostMessage(window,WM_CLOSE,0,0);return;
     }
+    view->PostWebMessageAsString(((testing?L"test-":L"")+to_wstring(n)).c_str());
 }
 static void launch(){
     if(child||closing)return;
@@ -52,7 +56,7 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
     case WM_TIMER:
         if(child){
             if(WaitForSingleObject(child,0)==WAIT_OBJECT_0){
-                DWORD code=0;GetExitCodeProcess(child,&code);CloseHandle(child);child=nullptr;
+                DWORD code=0;GetExitCodeProcess(child,&code);trace(L"child exit "+to_wstring(code));CloseHandle(child);child=nullptr;
                 status(code?4:0);
                 if(closing)DestroyWindow(h);
             }else if(state==1&&WaitForSingleObject(readyEvent,0)==WAIT_OBJECT_0)status(2);
@@ -69,6 +73,7 @@ static HRESULT failed(){
     PostMessage(window,WM_CLOSE,0,0);return S_OK;
 }
 static HRESULT browser(HRESULT hr,ICoreWebView2Controller* c){
+    trace(L"controller "+to_wstring(hr));
     if(FAILED(hr)||!c)return failed();
     controller=c;
     if(FAILED(c->get_CoreWebView2(&view)))return failed();
@@ -77,6 +82,13 @@ static HRESULT browser(HRESULT hr,ICoreWebView2Controller* c){
     settings->put_AreDevToolsEnabled(FALSE);settings->put_AreDefaultContextMenusEnabled(FALSE);
     settings->put_IsZoomControlEnabled(FALSE);settings->put_AreHostObjectsAllowed(FALSE);
     EventRegistrationToken token{};
+    view->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>(
+        [](ICoreWebView2*,ICoreWebView2NavigationCompletedEventArgs* a)->HRESULT{
+            BOOL success=FALSE;a->get_IsSuccess(&success);
+            trace(success?L"navigated":L"navigation failed");
+            if(!success)return failed();
+            return S_OK;
+        }).Get(),&token);
     view->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>(
         [](ICoreWebView2*,ICoreWebView2NavigationStartingEventArgs* a)->HRESULT{
             LPWSTR url=nullptr;a->get_Uri(&url);
@@ -86,7 +98,7 @@ static HRESULT browser(HRESULT hr,ICoreWebView2Controller* c){
     view->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>(
         [](ICoreWebView2*,ICoreWebView2WebMessageReceivedEventArgs* a)->HRESULT{
             LPWSTR message=nullptr;if(FAILED(a->TryGetWebMessageAsString(&message)))return S_OK;
-            wstring cmd(message);CoTaskMemFree(message);
+            wstring cmd(message);CoTaskMemFree(message);trace(cmd);
             if(cmd==L"ready"){
                 ShowWindow(window,autoStart?SW_SHOWMINNOACTIVE:SW_SHOW);
                 if(autoStart)launch();else status(state);
@@ -106,6 +118,7 @@ static HRESULT browser(HRESULT hr,ICoreWebView2Controller* c){
     return S_OK;
 }
 static HRESULT environment(HRESULT hr,ICoreWebView2Environment* env){
+    trace(L"environment "+to_wstring(hr));
     if(FAILED(hr)||!env||FAILED(env->CreateCoreWebView2Controller(window,Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(browser).Get())))return failed();
     return S_OK;
 }
@@ -148,6 +161,8 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int){
         if(!window)return 1;
         DWORD corners=2;DwmSetWindowAttribute(window,33,&corners,sizeof(corners));
         SetTimer(window,1,120,nullptr);
+        trace(L"window");
+        if(testing)ShowWindow(window,SW_SHOWNOACTIVATE);
         if(FAILED(CreateCoreWebView2EnvironmentWithOptions(nullptr,(profile+L"\\WebView").c_str(),nullptr,
             Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(environment).Get())))failed();
         MSG msg;
