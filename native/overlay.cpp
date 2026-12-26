@@ -8,6 +8,7 @@
 #include <backends/imgui_impl_dx11.h>
 #include <stdexcept>
 #include <memory>
+#include <future>
 #include <fstream>
 #include <filesystem>
 using Microsoft::WRL::ComPtr;
@@ -15,7 +16,12 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND,UINT,WPARAM,LP
 static bool quit=false;
 static LRESULT CALLBACK procedure(HWND h,UINT m,WPARAM w,LPARAM l){
     if(m==WM_CLOSE){quit=true;return 0;}
-    if(m==WM_NCHITTEST&&(GetWindowLong(h,GWL_EXSTYLE)&WS_EX_TRANSPARENT))return HTTRANSPARENT;
+    if(GetWindowLong(h,GWL_EXSTYLE)&WS_EX_TRANSPARENT){
+        if(m==WM_NCHITTEST)return HTTRANSPARENT;
+        if(m==WM_MOUSEACTIVATE)return MA_NOACTIVATE;
+        if(m==WM_SETCURSOR)return TRUE;
+        if(m>=WM_MOUSEFIRST&&m<=WM_MOUSELAST)return 0;
+    }
     if(ImGui_ImplWin32_WndProcHandler(h,m,w,l))return 1;
     return DefWindowProc(h,m,w,l);
 }
@@ -73,6 +79,24 @@ class Overlay {
         check(device->CreateRenderTargetView(buffer.Get(),nullptr,&target));
         width=w;height=ht;
     }
+    void inputMode(bool menu){
+        // HTTRANSPARENT alone only routes hits within the same GUI thread.
+        // Layered + transparent lets Windows pass them to the player process.
+        constexpr LONG passive=WS_EX_NOACTIVATE|WS_EX_TRANSPARENT;
+        auto& io=ImGui::GetIO();
+        LONG ex=GetWindowLong(h,GWL_EXSTYLE);
+        if(menu){
+            io.ConfigFlags&=~(ImGuiConfigFlags_NoMouse|ImGuiConfigFlags_NoMouseCursorChange);
+            ex&=~passive;
+        }else{
+            if(GetCapture()==h)ReleaseCapture();
+            io.ClearEventsQueue();
+            io.ClearInputMouse();
+            io.ConfigFlags|=ImGuiConfigFlags_NoMouse|ImGuiConfigFlags_NoMouseCursorChange;
+            ex|=passive;
+        }
+        SetWindowLong(h,GWL_EXSTYLE,ex);
+    }
     void render(bool menu,const wchar_t* png=nullptr){
         ImGui_ImplDX11_NewFrame();ImGui_ImplWin32_NewFrame();ImGui::NewFrame();
         ui.draw(menu);ImGui::Render();
@@ -87,10 +111,10 @@ public:
     HWND handle()const{return h;}
     Overlay(){
         WNDCLASS wc{};wc.lpfnWndProc=procedure;wc.hInstance=GetModuleHandle(nullptr);
-        wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.lpszClassName=L"PrismOverlay";RegisterClass(&wc);
-        h=CreateWindowEx(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_NOREDIRECTIONBITMAP|WS_EX_NOACTIVATE|WS_EX_TRANSPARENT,
+        wc.lpszClassName=L"PrismOverlay";RegisterClass(&wc);
+        h=CreateWindowEx(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_LAYERED|WS_EX_NOREDIRECTIONBITMAP|WS_EX_NOACTIVATE|WS_EX_TRANSPARENT,
             wc.lpszClassName,L"PrismStrap HUD",WS_POPUP,0,0,1280,800,nullptr,nullptr,wc.hInstance,nullptr);
-        if(!h)throw std::runtime_error("CreateWindow");
+        if(!h||!SetLayeredWindowAttributes(h,0,255,LWA_ALPHA))throw std::runtime_error("Create layered HUD");
         for(auto type:{D3D_DRIVER_TYPE_HARDWARE,D3D_DRIVER_TYPE_WARP}){
             HRESULT hr=D3D11CreateDevice(nullptr,type,nullptr,D3D11_CREATE_DEVICE_BGRA_SUPPORT,nullptr,0,
                 D3D11_SDK_VERSION,&device,nullptr,&context);
@@ -118,6 +142,7 @@ public:
         ui.regular=io.Fonts->AddFontFromFileTTF((path+"segoeui.ttf").c_str(),24,&cfg,ranges);
         ui.bold=io.Fonts->AddFontFromFileTTF((path+"segoeuib.ttf").c_str(),36,&cfg,ranges);
         if(!ui.regular||!ui.bold)throw std::runtime_error("Segoe UI");
+        inputMode(false);
         if(!ImGui_ImplWin32_Init(h)||!ImGui_ImplDX11_Init(device.Get(),context.Get()))throw std::runtime_error("ImGui");
     }
     ~Overlay(){
@@ -137,6 +162,19 @@ public:
             }
         }
         ui.settings["keys"]=true;ui.settings["cross"]=true;render(false);
+        // Probe from a different thread, without moving the real pointer.
+        HWND below=CreateWindowEx(WS_EX_TOPMOST|WS_EX_NOACTIVATE,L"STATIC",L"Input test",
+            WS_POPUP|WS_VISIBLE,32,32,300,200,nullptr,nullptr,GetModuleHandle(nullptr),nullptr);
+        if(!below)throw std::runtime_error("Input test window");
+        for(bool menu:{false,true,false}){
+            inputMode(menu);
+            SetWindowPos(h,HWND_TOPMOST,32,32,300,200,SWP_SHOWWINDOW|SWP_NOACTIVATE|SWP_FRAMECHANGED);
+            auto hit=std::async(std::launch::async,[]{return WindowFromPoint(POINT{160,120});}).get();
+            if(hit!=(menu?h:below))throw std::runtime_error(menu?"Menu hit test":"HUD blocked mouse");
+            if(menu)SetCapture(h);
+            else if(GetCapture()==h)throw std::runtime_error("HUD retained capture");
+        }
+        ShowWindow(h,SW_HIDE);DestroyWindow(below);
     }
     std::string tick(HWND game,bool menu,const wchar_t* data){
         MSG message;
@@ -145,14 +183,13 @@ public:
         if(data)ui.receive(data);
         RECT rect{};POINT origin{};
         if(!game||IsIconic(game)||!GetClientRect(game,&rect)||rect.right<100||rect.bottom<100||!ClientToScreen(game,&origin)){
-            if(shown)ShowWindow(h,SW_HIDE);
+            if(shown){inputMode(false);ShowWindow(h,SW_HIDE);}
             shown=false;ui.edit=false;return {};
         }
         bool update=!shown||active!=menu||width!=rect.right||height!=rect.bottom||x!=origin.x||y!=origin.y;
         if(update){
             x=origin.x;y=origin.y;
-            LONG ex=GetWindowLong(h,GWL_EXSTYLE),mask=WS_EX_NOACTIVATE|WS_EX_TRANSPARENT;
-            SetWindowLong(h,GWL_EXSTYLE,menu?ex&~mask:ex|mask);
+            inputMode(menu);
             SetWindowPos(h,HWND_TOPMOST,x,y,rect.right,rect.bottom,SWP_SHOWWINDOW|SWP_FRAMECHANGED|(menu?0:SWP_NOACTIVATE));
             resize(rect.right,rect.bottom);
             if(menu){SetForegroundWindow(h);SetFocus(h);}
