@@ -21,13 +21,17 @@ $framework="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 $csc="$framework\csc.exe"
 $refs=@('System.Runtime.WindowsRuntime','System.Runtime','System.Runtime.InteropServices.WindowsRuntime','System.Threading.Tasks')|ForEach-Object{"/r:$framework\$_.dll"}
 $refs+=@('Graphics','Foundation','Media')|ForEach-Object{"/r:$env:windir\System32\WinMetadata\Windows.$_.winmd"}
+$hashes=@()
 foreach($file in Get-ChildItem Modules -Filter '*.cs' -File){
  if($file.BaseName -notmatch '^[a-zA-Z0-9_-]+$'){throw "Invalid module name: $file"}
  $out=".stage\$($file.BaseName).dll"
  & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /target:library "/out:$out" $file.FullName
  if($LASTEXITCODE){throw 'Module build failed'}
+ $hashes+="$($file.BaseName).dll=$((Get-FileHash -Algorithm SHA256 $out).Hash)"
  $refs+="/resource:$out,Modules.$($file.BaseName).dll"
 }
+$hashes | Set-Content .stage\modules.txt -Encoding Ascii
+$refs+='/resource:.stage\modules.txt,ModuleHashes'
 & $csc /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe /main:Engine /out:.stage\Engine.exe /r:Microsoft.CSharp.dll /r:System.Web.Extensions.dll /resource:src\Grade.hlsl,Grade.hlsl @refs src\*.cs
 if($LASTEXITCODE){throw 'Engine build failed'}
 $web='.stage\webview-1.0.2903.40\build\native'

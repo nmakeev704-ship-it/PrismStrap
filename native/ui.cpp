@@ -115,12 +115,23 @@ void Interface::toggle(const char* label,const char* key,const char* hint,const 
     }
 }
 void Interface::slider(const char* label,const char* key,float min,float max){
-    float y=rowY;row(label,"",285);
+    float y=rowY+25;
+    if(page!=4&&page!=5)box(0,rowY,790,50,card,11,edge);
+    text(22,y,label,23,white,false,236);
     float value=num(settings,key);
-    I::SetCursorScreenPos(at(321,y+14));I::SetNextItemWidth(442*k);
-    if(I::SliderFloat((string("##")+key).c_str(),&value,min,max,"%.2f",ImGuiSliderFlags_AlwaysClamp)){
-        settings[key]=round(value*100)/100;dirty=true;
+    hit(key,257,rowY+3,433,44);
+    if(I::IsItemActive()){
+        float fraction=clamp((I::GetIO().MousePos.x-at(266,0).x)/(415*k),0.f,1.f);
+        float next=round((min+fraction*(max-min))*100)/100;
+        if(next!=value){settings[key]=value=next;dirty=true;}
     }
+    float right=266+415*(value-min)/(max-min);
+    box(266,y-2.5f,415,5,edge,2.5f);
+    box(266,y-2.5f,right-266,5,accent,2.5f);
+    dl->AddCircleFilled(at(right,y),k*(I::IsItemHovered()?10.f:8.f),white,24);
+    char number[32];snprintf(number,sizeof(number),"%.2f",value);
+    text(766-width(number,22,true),y,number,22,accent,true);
+    rowY+=page==4||page==5?50:58;
 }
 void Interface::field(const char* label,const char* key,const char* hint,int limit){
     float y=rowY;row(label,hint,419);string v=val(settings,key);
@@ -183,7 +194,8 @@ void Interface::options(){
 }
 void Interface::modules(){
     if(module==0||module==3){
-        toggle("Цветокоррекция","graphics",val(state,"filterError").c_str());
+        string detail=val(state,"filterError");
+        toggle("Цветокоррекция","graphics",detail.empty()?"Обработка окна Roblox через Direct3D 11":detail.c_str());
         if(module==0){
             const char* labels[]={"Естественный","Кино","Чёткость","Без эффектов"};
             const double profiles[][5]={{1.04,1.10,1.06,.1,.28},{1.09,1.18,.88,.34,.14},{1.01,1.12,1,0,.64},{1,1,1,0,0}};
@@ -197,11 +209,12 @@ void Interface::modules(){
                     dirty=true;
                 }
             }
-            rowY+=54;
+            rowY+=61;box(0,rowY,790,264,card,11,edge);rowY+=7;
             slider("Гамма","gamma",.7f,1.5f);slider("Контраст","contrast",.7f,1.35f);
             slider("Насыщенность","saturation",0,1.5f);slider("Теплота","warmth",-1,1);
             slider("Резкость","sharpness",0,1);
         }else{
+            box(0,rowY,790,164,card,11,edge);rowY+=7;
             slider("Bloom","bloom",0,1);slider("Film Grain","grain",0,1);slider("Motion Blur","blur",0,1);
         }
     }else if(module==1){
@@ -210,7 +223,8 @@ void Interface::modules(){
         row("Играет в Roblox","PrismStrap HUD  ·  время сеанса");
         text(5,rowY+17,"Нужен Discord для Windows. Игровой ник и сервер не передаются.",20,muted);
     }else{
-        row("Встроенные модули","Собираются из папки Modules вместе с EXE",710);
+        row("Встроенные модули","Проверка SHA-256 модулей");
+        if(button("Проверить",581,rowY-66,185))action="verify";
         auto& enabled=settings["modules"];
         for(auto& n:state["available"]){
             string name=n.get<string>();row(name);I::PushID(name.c_str());
@@ -278,12 +292,27 @@ void Interface::hub(){
     }
 }
 void Interface::crosshair(){
-    toggle("Прицел","cross");toggle("Точка","dot");color("Цвет","aimColor");
+    for(int i=0;i<2;i++){
+        const char* key=i?"dot":"cross";float x=193.f*i;
+        text(x,26,i?"Точка":"Прицел",23);
+        bool checked=on(settings,key);
+        if(hit(key,x+94,4,70,44)){settings[key]=!checked;dirty=true;}
+        box(x+95,10,61,32,checked?accent:edge,16);
+        dl->AddCircleFilled(at(x+111+(checked?29:0),26),13*k,white,32);
+    }
+    text(406,26,"Цвет",23);
+    ImVec4 c=I::ColorConvertU32ToFloat4(hex(val(settings,"aimColor")));
+    I::SetCursorScreenPos(at(480,4));I::SetNextItemWidth(290*k);
+    if(I::ColorEdit3("aim",&c.x,ImGuiColorEditFlags_DisplayHex|ImGuiColorEditFlags_NoLabel)){
+        char code[10];snprintf(code,sizeof(code),"%02X%02X%02X",(int)round(c.x*255),(int)round(c.y*255),(int)round(c.z*255));
+        settings["aimColor"]=code;dirty=true;
+    }
+    rowY=65;
     const char* shapes[]={"Крест","Круг","Точка"};
     for(int i=0;i<3;i++)if(button(shapes[i],266.f*i,rowY,257,46,settings["shape"]==i)){
         settings["shape"]=i;dirty=true;
     }
-    rowY+=55;
+    rowY+=66;box(0,rowY,790,178,card,11,edge);rowY+=14;
     slider("Размер","length",1,24);slider("Толщина","stroke",1,6);slider("Отступ","gap",0,16);
 }
 void Interface::aim(ImVec2 c,float scale){
@@ -422,13 +451,13 @@ void Interface::panel(){
     string error=val(state,"error");
     dl->AddCircleFilled(at(42,681),6.5f*k,error.empty()?IM_COL32(115,224,175,255):IM_COL32(255,198,66,255));
     text(58,681,error.empty()?"Roblox активен":error,22,white,true,260);
-    text(35,710,error.empty()?"PrismStrap HUD":"FPS — Дать доступ",21,muted);
+    text(35,710,error.empty()?to_string(state["fps"].get<int>())+" FPS  ·  DXGI":"FPS — Дать доступ",21,muted);
     if(I::GetTime()<until)text(32,633,toast,18,accent,true,309);
     float top=307;
     if(page<=3){grid(357,126,800,155);widgets(true);}
     else if(page==5){grid(357,122,800,112);aim(at(757,178),k);top=249;}
     else{
-        const char* a[]={"Графика","Discord","Модули","Эффекты"};
+        const char* a[]={"Графика","Discord RPC","DLL-модули","Эффекты"};
         const char* b[]={"Модули","Темы","Музыка","Система"};
         if(page==4)tabs(a,module);else tabs(b,center);top=202;
     }

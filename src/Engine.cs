@@ -135,18 +135,28 @@ partial class Engine {
     bool dirty;
     int saveAt;
     string[] available;
+    byte[] VerifiedModule(string name){
+        var assembly=Assembly.GetExecutingAssembly();
+        using(var reader=new StreamReader(assembly.GetManifestResourceStream("ModuleHashes")))
+        using(var stream=assembly.GetManifestResourceStream("Modules."+name))
+        using(var r=new BinaryReader(stream))
+        using(var sha=System.Security.Cryptography.SHA256.Create()){
+            byte[] data=r.ReadBytes((int)stream.Length);
+            string expected=name+"="+BitConverter.ToString(sha.ComputeHash(data)).Replace("-","");
+            string line;
+            while((line=reader.ReadLine())!=null)if(line==expected)return data;
+            throw new InvalidDataException("Ошибка SHA-256: "+name);
+        }
+    }
     void LoadModules(){
         var assembly=Assembly.GetExecutingAssembly();
         available=assembly.GetManifestResourceNames().Where(n=>n.StartsWith("Modules.")&&n.EndsWith(".dll")).Select(n=>n.Substring(8)).ToArray();
         foreach(string name in available){
             if(!s.modules.Contains(name)||plugins.ContainsKey(name))continue;
             try{
-                using(var stream=assembly.GetManifestResourceStream("Modules."+name))
-                using(var r=new BinaryReader(stream)){
-                    var type=Assembly.Load(r.ReadBytes((int)stream.Length)).GetType("PrismModule",true);
-                    var method=type.GetMethod("Render",BindingFlags.Public|BindingFlags.Static,null,new Type[]{typeof(int),typeof(string)},null);
-                    plugins[name]=(Func<int,string,string>)Delegate.CreateDelegate(typeof(Func<int,string,string>),method);
-                }
+                var type=Assembly.Load(VerifiedModule(name)).GetType("PrismModule",true);
+                var method=type.GetMethod("Render",BindingFlags.Public|BindingFlags.Static,null,new Type[]{typeof(int),typeof(string)},null);
+                plugins[name]=(Func<int,string,string>)Delegate.CreateDelegate(typeof(Func<int,string,string>),method);
             }catch(Exception e){notice=e.GetBaseException().Message;s.modules.Remove(name);}
         }
     }
@@ -190,6 +200,9 @@ partial class Engine {
             switch(change.action){
                 case "hide":menu=false;SetForegroundWindow(game);break;
                 case "hud":enabled=!enabled;break;
+                case "verify":
+                    foreach(var name in available)VerifiedModule(name);
+                    notice="SHA-256 · проверено: "+available.Length;break;
                 case "name":ReadName();break;
                 case "admin":if(s.fps&&enabled)StartMeter(true);break;
                 case "startup":
@@ -337,6 +350,10 @@ partial class Engine {
                 var e=new Engine();e.Validate();e.LoadModules();
                 e.s.modules.Add("Clock.dll");e.LoadModules();
                 if(e.Labels().Count!=1)return 7;
+                e.s.nick="Тест";e.s.keyX=181;e.s.keyScale=.85;
+                e.Apply(e.json.Serialize(new Change{settings=e.s,action="verify"}));
+                if(e.Nick!="Тест"||e.s.keyX!=181||e.s.keyScale!=.85||!e.notice.StartsWith("SHA-256"))return 9;
+                e.notice="";
                 var frame=Renderer();IntPtr window;
                 return frame(IntPtr.Zero,2,e.Snapshot(),out window)==IntPtr.Zero?0:8;
             }

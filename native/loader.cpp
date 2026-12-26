@@ -1,5 +1,6 @@
 #include <windows.h>
 #include <shlobj.h>
+#include <shlwapi.h>
 #include <dwmapi.h>
 #include <wrl.h>
 #include <WebView2.h>
@@ -91,9 +92,11 @@ static HRESULT browser(HRESULT hr,ICoreWebView2Controller* c){
         }).Get(),&token);
     view->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>(
         [](ICoreWebView2*,ICoreWebView2NavigationStartingEventArgs* a)->HRESULT{
-            LPWSTR url=nullptr;a->get_Uri(&url);
-            if(!url||wcscmp(url,L"about:blank"))a->put_Cancel(TRUE);
-            CoTaskMemFree(url);return S_OK;
+            // The first navigation is our embedded NavigateToString document.
+            // WebView2 can expose a data URI here even when Source is about:blank.
+            static bool loaded=false;
+            if(loaded)a->put_Cancel(TRUE);
+            loaded=true;return S_OK;
         }).Get(),&token);
     view->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>(
         [](ICoreWebView2*,ICoreWebView2WebMessageReceivedEventArgs* a)->HRESULT{
