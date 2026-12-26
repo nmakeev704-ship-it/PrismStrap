@@ -17,6 +17,10 @@ static HANDLE child,stopEvent,readyEvent;
 static ComPtr<ICoreWebView2Controller> controller;
 static ComPtr<ICoreWebView2> view;
 static int state;
+static bool fallback=false,webReady=false;
+static HWND startButton,stopButton;
+static ComPtr<IStream> preview;
+static HRESULT failed();
 static bool closing,autoStart,testing;
 static int cycles=0;
 static bool testFailed=false;
@@ -28,7 +32,13 @@ static void trace(const wstring& text){
 static void status(int n){
     trace(L"state "+to_wstring(n));
     state=n;
-    if(!view)return;
+    if(fallback){
+        EnableWindow(startButton,n==0||n==4);
+        EnableWindow(stopButton,n==1||n==2);
+        InvalidateRect(window,nullptr,TRUE);
+        return;
+    }
+    if(!webReady||!view)return;
     if(testing&&n==2)cycles++;
     if(testing&&n==4)testFailed=true;
     if(testing&&(n==4||(n==0&&cycles==2))){
@@ -50,11 +60,46 @@ static void stop(){
 }
 static void resize(){
     RECT rc;GetClientRect(window,&rc);
-    if(controller)controller->put_Bounds(rc);
+    if(controller&&!fallback){
+        bool visible=!IsIconic(window)&&rc.right>0&&rc.bottom>0;
+        if(visible)controller->put_Bounds(rc);
+        controller->put_IsVisible(visible);
+    }
 }
 static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
     switch(m){
+    case WM_PAINT:{
+        PAINTSTRUCT ps;auto dc=BeginPaint(h,&ps);
+        RECT r;GetClientRect(h,&r);
+        SetDCBrushColor(dc,RGB(10,15,23));FillRect(dc,&r,(HBRUSH)GetStockObject(DC_BRUSH));
+        SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(206,229,247));
+        auto font=CreateFont(-22,0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
+        auto old=SelectObject(dc,font);
+        const wchar_t* labels[]={L"Готов к запуску",L"Запуск…",L"HUD запущен",L"Остановка…",L"Ошибка запуска HUD"};
+        if(fallback)r.bottom-=95;
+        DrawText(dc,fallback?labels[state]:L"PrismStrap  ·  Загрузка…",-1,&r,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+        SelectObject(dc,old);DeleteObject(font);EndPaint(h,&ps);return 0;
+    }
+    case WM_COMMAND:
+        if(fallback&&LOWORD(w)==101)launch();
+        if(fallback&&LOWORD(w)==102)stop();
+        return 0;
     case WM_TIMER:
+        if(w==2){KillTimer(h,2);if(!webReady)failed();return 0;}
+        if(w==3){
+            KillTimer(h,3);
+            if(!IsWindowVisible(h)||IsIconic(h)||!view||
+               FAILED(SHCreateStreamOnFileEx(L".stage\\Page-Loader.png",STGM_CREATE|STGM_WRITE|STGM_SHARE_EXCLUSIVE,
+                    FILE_ATTRIBUTE_NORMAL,TRUE,nullptr,&preview)))return failed();
+            auto hr=view->CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,preview.Get(),
+                Callback<ICoreWebView2CapturePreviewCompletedHandler>([](HRESULT result)->HRESULT{
+                    preview.Reset();
+                    if(FAILED(result))return failed();
+                    trace(L"visible launcher captured");status(state);return S_OK;
+                }).Get());
+            if(FAILED(hr))failed();
+            return 0;
+        }
         if(child){
             if(WaitForSingleObject(child,0)==WAIT_OBJECT_0){
                 DWORD code=0;GetExitCodeProcess(child,&code);trace(L"child exit "+to_wstring(code));CloseHandle(child);child=nullptr;
@@ -63,19 +108,32 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
             }else if(state==1&&WaitForSingleObject(readyEvent,0)==WAIT_OBJECT_0)status(2);
         }
         return 0;
-    case WM_SIZE:resize();return 0;
-    case WM_CLOSE:closing=true;stop();return 0;
+    case WM_SIZE:if(window)resize();return 0;
+    case WM_CLOSE:closing=true;KillTimer(h,2);stop();return 0;
     case WM_DESTROY:PostQuitMessage(0);return 0;
     }
     return DefWindowProc(h,m,w,l);
 }
 static HRESULT failed(){
-    if(!testing)MessageBox(window,L"Установите Microsoft Edge WebView2 Runtime и повторите запуск.",L"PrismStrap",MB_ICONERROR);
-    PostMessage(window,WM_CLOSE,0,0);return S_OK;
+    if(fallback||closing)return S_OK;
+    KillTimer(window,2);fallback=true;
+    if(testing){testFailed=true;PostMessage(window,WM_CLOSE,0,0);return S_OK;}
+    if(controller)controller->put_IsVisible(FALSE);
+    SetWindowLongPtr(window,GWL_STYLE,WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX|WS_VISIBLE|WS_CLIPCHILDREN);
+    SetWindowPos(window,nullptr,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_FRAMECHANGED);
+    RECT r;GetClientRect(window,&r);
+    auto button=[&](int id,int offset,const wchar_t* label){
+        return CreateWindow(L"BUTTON",label,WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,r.right/2+offset,r.bottom/2,170,48,
+                            window,(HMENU)(INT_PTR)id,GetModuleHandle(nullptr),nullptr);
+    };
+    startButton=button(101,-180,L"Запуск");stopButton=button(102,10,L"Остановить");
+    SetWindowText(window,L"PrismStrap · Резервный режим");
+    ShowWindow(window,SW_RESTORE);status(state);return S_OK;
 }
 static HRESULT browser(HRESULT hr,ICoreWebView2Controller* c){
     trace(L"controller "+to_wstring(hr));
     if(FAILED(hr)||!c)return failed();
+    if(fallback||closing){c->Close();return S_OK;}
     controller=c;
     if(FAILED(c->get_CoreWebView2(&view)))return failed();
     ComPtr<ICoreWebView2Settings> settings;
@@ -102,9 +160,11 @@ static HRESULT browser(HRESULT hr,ICoreWebView2Controller* c){
         [](ICoreWebView2*,ICoreWebView2WebMessageReceivedEventArgs* a)->HRESULT{
             LPWSTR message=nullptr;if(FAILED(a->TryGetWebMessageAsString(&message)))return S_OK;
             wstring cmd(message);CoTaskMemFree(message);trace(cmd);
-            if(cmd==L"ready"){
-                ShowWindow(window,autoStart?SW_SHOWMINNOACTIVE:SW_SHOW);
-                if(autoStart)launch();else status(state);
+            if(fallback||closing)return S_OK;
+            if(cmd==L"ready"&&!webReady){
+                webReady=true;KillTimer(window,2);resize();
+                if(testing&&GetEnvironmentVariable(L"PRISM_TEST_PREVIEWS",nullptr,0))SetTimer(window,3,650,nullptr);
+                else status(state);
             }else if(cmd==L"start")launch();
             else if(cmd==L"stop")stop();
             else if(cmd==L"quit")PostMessage(window,WM_CLOSE,0,0);
@@ -121,6 +181,7 @@ static HRESULT browser(HRESULT hr,ICoreWebView2Controller* c){
     return S_OK;
 }
 static HRESULT environment(HRESULT hr,ICoreWebView2Environment* env){
+    if(fallback||closing)return S_OK;
     trace(L"environment "+to_wstring(hr));
     if(FAILED(hr)||!env||FAILED(env->CreateCoreWebView2Controller(window,Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(browser).Get())))return failed();
     return S_OK;
@@ -165,7 +226,11 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int){
         DWORD corners=2;DwmSetWindowAttribute(window,33,&corners,sizeof(corners));
         SetTimer(window,1,120,nullptr);
         trace(L"window");
-        if(testing)ShowWindow(window,SW_SHOWNOACTIVATE);
+        ShowWindow(window,autoStart?SW_SHOWMINNOACTIVE:SW_SHOWNORMAL);
+        if(!autoStart&&!IsWindowVisible(window))ShowWindow(window,SW_RESTORE);
+        UpdateWindow(window);
+        if(autoStart)launch();
+        SetTimer(window,2,12000,nullptr);
         if(FAILED(CreateCoreWebView2EnvironmentWithOptions(nullptr,(profile+L"\\WebView").c_str(),nullptr,
             Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(environment).Get())))failed();
         MSG msg;

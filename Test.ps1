@@ -19,6 +19,19 @@ Check-Mode '--filter' 87
 Check-Mode "--test" 0
 Write-Host "Embedded Clock, Direct3D 11 and 7 ImGui pages OK"
 Check-Mode "--test-loader" 0
+if($env:PRISM_TEST_PREVIEWS){
+ Add-Type -AssemblyName System.Drawing
+ $bitmap=[Drawing.Bitmap]::new("$PSScriptRoot\.stage\Page-Loader.png")
+ try{
+   $bright=0
+   for($y=0;$y -lt $bitmap.Height;$y+=5){
+     for($x=0;$x -lt $bitmap.Width;$x+=5){
+       if($bitmap.GetPixel($x,$y).GetBrightness() -gt .65){$bright++}
+     }
+   }
+   if($bright -lt 100 -or $bright -gt ($bitmap.Width*$bitmap.Height/50)){throw 'Blank WebView2 preview'}
+ }finally{$bitmap.Dispose()}
+}
 Write-Host "WebView2 launch, stop, relaunch and stop OK"
 $meterType=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes("$PSScriptRoot\.stage\Engine.exe")).GetType('Meter')
 $static=[Reflection.BindingFlags]'NonPublic,Static'
