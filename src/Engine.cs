@@ -106,7 +106,10 @@ partial class Engine {
     void StopMeter(){
         if(view!=null){view.Write(0,-1);view.Dispose();view=null;}
         if(map!=null){map.Dispose();map=null;}
-        if(meter!=null){meter.Dispose();meter=null;}
+        if(meter!=null){
+            try{meter.WaitForExit(1600);}catch(InvalidOperationException){}
+            meter.Dispose();meter=null;
+        }
         fps=0;
     }
     static bool Updating(){
@@ -330,6 +333,7 @@ partial class Engine {
             if(args[0]=="--filter")return Filter.Main(args.Skip(1).ToArray());
             if(args[0]=="--hud")return new Engine().Run(int.Parse(args[1]));
             if(args[0]=="--test"){
+                Directory.CreateDirectory(folder);
                 var e=new Engine();e.Validate();e.LoadModules();
                 e.s.modules.Add("Clock.dll");e.LoadModules();
                 if(e.Labels().Count!=1)return 7;

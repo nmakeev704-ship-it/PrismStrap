@@ -109,12 +109,17 @@ static HRESULT environment(HRESULT hr,ICoreWebView2Environment* env){
     if(FAILED(hr)||!env||FAILED(env->CreateCoreWebView2Controller(window,Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(browser).Get())))return failed();
     return S_OK;
 }
-int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR args,int){
+int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int){
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     wchar_t file[32768];GetModuleFileName(nullptr,file,32768);exe=file;
-    autoStart=!wcscmp(args,L"--auto");
-    testing=!wcscmp(args,L"--test-loader");
-    bool loader=testing||!*args||autoStart||!wcscmp(args,L"--updated");
+    int argc=0;
+    auto argv=CommandLineToArgvW(GetCommandLineW(),&argc);
+    if(!argv)return 1;
+    const wstring mode=argc>1?argv[1]:L"";
+    LocalFree(argv);
+    autoStart=mode==L"--auto";
+    testing=mode==L"--test-loader";
+    bool loader=testing||mode.empty()||autoStart||mode==L"--updated";
     CoInitializeEx(nullptr,loader?COINIT_APARTMENTTHREADED:COINIT_MULTITHREADED);
     try{
         if(!loader)return runEngine();
@@ -128,7 +133,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR args,int){
         if(FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&path)))return 1;
         profile=wstring(path)+L"\\PrismStrap";CoTaskMemFree(path);
         fs::create_directories(profile);
-        if(!*args&&fs::exists(profile+L"\\auto-update.txt")&&runEngine()==10)return 0;
+        if(mode.empty()&&fs::exists(profile+L"\\auto-update.txt")&&runEngine()==10)return 0;
         auto id=to_wstring(GetCurrentProcessId());
         stopEvent=CreateEvent(nullptr,TRUE,FALSE,(L"Local\\PrismStop."+id).c_str());
         readyEvent=CreateEvent(nullptr,TRUE,FALSE,(L"Local\\PrismReady."+id).c_str());
