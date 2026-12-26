@@ -15,12 +15,21 @@ static HANDLE child,stopEvent,readyEvent;
 static ComPtr<ICoreWebView2Controller> controller;
 static ComPtr<ICoreWebView2> view;
 static int state;
-static bool closing,autoStart;
+static bool closing,autoStart,testing;
+static int cycles=0;
+static bool testFailed=false;
 static wstring exe,profile;
 
 static void status(int n){
     state=n;
     if(view)view->PostWebMessageAsString(to_wstring(n).c_str());
+    if(!testing||!view)return;
+    if(n==4){testFailed=true;PostMessage(window,WM_CLOSE,0,0);}
+    if(n==2){cycles++;view->ExecuteScript(L"setTimeout(()=>document.getElementById('stop').click(),150)",nullptr);}
+    if(n==0){
+        if(cycles==2)PostMessage(window,WM_CLOSE,0,0);
+        else view->ExecuteScript(L"setTimeout(()=>document.getElementById('start').click(),150)",nullptr);
+    }
 }
 static void launch(){
     if(child||closing)return;
@@ -56,7 +65,7 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
     return DefWindowProc(h,m,w,l);
 }
 static HRESULT failed(){
-    MessageBox(window,L"Установите Microsoft Edge WebView2 Runtime и повторите запуск.",L"PrismStrap",MB_ICONERROR);
+    if(!testing)MessageBox(window,L"Установите Microsoft Edge WebView2 Runtime и повторите запуск.",L"PrismStrap",MB_ICONERROR);
     PostMessage(window,WM_CLOSE,0,0);return S_OK;
 }
 static HRESULT browser(HRESULT hr,ICoreWebView2Controller* c){
@@ -104,12 +113,14 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR args,int){
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     wchar_t file[32768];GetModuleFileName(nullptr,file,32768);exe=file;
     autoStart=!wcscmp(args,L"--auto");
-    bool loader=!*args||autoStart||!wcscmp(args,L"--updated");
+    testing=!wcscmp(args,L"--test-loader");
+    bool loader=testing||!*args||autoStart||!wcscmp(args,L"--updated");
     CoInitializeEx(nullptr,loader?COINIT_APARTMENTTHREADED:COINIT_MULTITHREADED);
     try{
         if(!loader)return runEngine();
         HANDLE lock=CreateMutex(nullptr,FALSE,L"Local\\PrismStrap.Launcher");
         if(!lock||GetLastError()==ERROR_ALREADY_EXISTS){
+            if(testing)return 5;
             HWND other=FindWindow(L"PrismLauncher",nullptr);
             if(other){ShowWindow(other,SW_RESTORE);SetForegroundWindow(other);}return 0;
         }
@@ -137,7 +148,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR args,int){
         MSG msg;
         while(GetMessage(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessage(&msg);}
         if(controller)controller->Close();
-        view.Reset();controller.Reset();CoUninitialize();return 0;
+        view.Reset();controller.Reset();CoUninitialize();return testing&&(testFailed||cycles!=2)?6:0;
     }catch(const _com_error& e){OutputDebugString(e.ErrorMessage());return 2;}
     catch(...){return 1;}
 }

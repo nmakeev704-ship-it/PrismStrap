@@ -36,5 +36,5 @@ $cpp=@('imgui','imgui_widgets','imgui_tables','imgui_draw','backends\imgui_impl_
 & rc.exe /nologo /fo .stage\resources.res native\resources.rc
 if($LASTEXITCODE){throw 'Resources failed'}
 & cl.exe /nologo /std:c++17 /EHsc /MT /O2 /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX "/I$web\include" "/I$img" /I.stage\json-3.11.3\include "/I$framework" /Fo.stage\ native\*.cpp @cpp .stage\resources.res "$web\x64\WebView2LoaderStatic.lib" d3d11.lib dcomp.lib dxgi.lib dwmapi.lib windowscodecs.lib ole32.lib oleaut32.lib shlwapi.lib shell32.lib user32.lib gdi32.lib advapi32.lib version.lib mscoree.lib comsuppw.lib /link /SUBSYSTEM:WINDOWS /OUT:.stage\PrismStrap.exe
-if($LASTEXITCODE){throw 'Native build failed'}
+if($LASTEXITCODE){throw "Native build failed"}
 Copy-Item .stage\PrismStrap.exe Build\PrismStrap.exe -Force

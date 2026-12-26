@@ -176,7 +176,7 @@ partial class Engine {
         ValidateFeatures();
     }
     // The native renderer returns a full settings snapshot only on edits.
-    public class Change { public Settings settings; public string action; }
+    public class Change { public Settings settings {get;set;} public string action {get;set;} }
     void Apply(string payload){
         var change=json.Deserialize<Change>(payload);
         if(change.settings!=null){

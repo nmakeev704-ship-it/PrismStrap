@@ -298,18 +298,18 @@ void Interface::aim(ImVec2 c,float scale){
     if(shape==2||on(settings,"dot"))dl->AddCircleFilled(c,shape==2?(r-gap)*.5f:w*.75f,col,32);
 }
 void Interface::widgets(bool preview){
-    const bool small=on(settings,"compact");
+    const bool compactMode=on(settings,"compact");
     const auto screen=I::GetIO().DisplaySize;
     struct Part{int type;string value;float w;};
     vector<Part> parts;
-    float sz=small?16:25,pad=small?8:20,sep=small?15:51,h=small?34:62;
+    float sz=compactMode?16:25,pad=compactMode?8:20,sep=compactMode?15:51,h=compactMode?34:62;
     auto add=[&](int id,string t){
-        if(small&&id>=0)id=-1;
+        if(compactMode&&id>=0)id=-1;
         float w=width(t,sz)+(id>=0?40.f:0.f);
         parts.push_back({id,t,w});
     };
     if(on(settings,"player")){
-        parts.push_back({-2,"",small?25.f:42.f});
+        parts.push_back({-2,"",compactMode?25.f:42.f});
         string nick=val(state,"nick");add(2,nick.empty()?"—":nick);
     }
     if(on(settings,"fps")){
@@ -334,7 +334,7 @@ void Interface::widgets(bool preview){
     if(preview)origin={save.x+757*old-dim.x/2,save.y+203*old-dim.y/2};
     else origin={clamp(num(settings,"x"),0.f,max(0.f,screen.x-dim.x)),clamp(num(settings,"y"),0.f,max(0.f,screen.y-dim.y))};
     int start=dl->VtxBuffer.Size;
-    box(0,0,w,h,bg,small?6:16,edit?accent:IM_COL32(68,68,68,255));
+    box(0,0,w,h,bg,compactMode?6:16,edit?accent:IM_COL32(68,68,68,255));
     float x=pad;
     for(auto& p:parts){
         if(x>pad){

@@ -7,7 +7,7 @@ $installed=@()
 try{
  if($ParentId){Wait-Process -Id $ParentId -Timeout 10 -ErrorAction SilentlyContinue}
  New-Item -ItemType Directory -Force $backup | Out-Null
- Copy-Item src,Tests,Assets,Modules,Test.ps1,Build.ps1 -Destination $stage -Recurse
+ Copy-Item src,native,Tests,Assets,Modules,Test.ps1,Build.ps1 -Destination $stage -Recurse
  & "$PSHOME\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$stage\Build.ps1"
  if($LASTEXITCODE){throw 'Build failed'}
  & "$PSHOME\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$stage\Test.ps1"
