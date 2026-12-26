@@ -1,0 +1,143 @@
+#include <windows.h>
+#include <shlobj.h>
+#include <dwmapi.h>
+#include <wrl.h>
+#include <WebView2.h>
+#include <string>
+#include <filesystem>
+#include <comdef.h>
+using namespace Microsoft::WRL;
+using namespace std;
+namespace fs=std::filesystem;
+int runEngine();
+static HWND window;
+static HANDLE child,stopEvent,readyEvent;
+static ComPtr<ICoreWebView2Controller> controller;
+static ComPtr<ICoreWebView2> view;
+static int state;
+static bool closing,autoStart;
+static wstring exe,profile;
+
+static void status(int n){
+    state=n;
+    if(view)view->PostWebMessageAsString(to_wstring(n).c_str());
+}
+static void launch(){
+    if(child||closing)return;
+    ResetEvent(stopEvent);ResetEvent(readyEvent);
+    STARTUPINFO si{sizeof(si)};PROCESS_INFORMATION pi{};
+    auto cmd=L"\""+exe+L"\" --hud "+to_wstring(GetCurrentProcessId());
+    if(!CreateProcess(exe.c_str(),cmd.data(),nullptr,nullptr,FALSE,0,nullptr,nullptr,&si,&pi)){status(4);return;}
+    child=pi.hProcess;CloseHandle(pi.hThread);status(1);
+}
+static void stop(){
+    if(child){SetEvent(stopEvent);status(3);}
+    else if(closing)DestroyWindow(window);
+}
+static void resize(){
+    RECT rc;GetClientRect(window,&rc);
+    if(controller)controller->put_Bounds(rc);
+}
+static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
+    switch(m){
+    case WM_TIMER:
+        if(child){
+            if(WaitForSingleObject(child,0)==WAIT_OBJECT_0){
+                DWORD code=0;GetExitCodeProcess(child,&code);CloseHandle(child);child=nullptr;
+                status(code?4:0);
+                if(closing)DestroyWindow(h);
+            }else if(state==1&&WaitForSingleObject(readyEvent,0)==WAIT_OBJECT_0)status(2);
+        }
+        return 0;
+    case WM_SIZE:resize();return 0;
+    case WM_CLOSE:closing=true;stop();return 0;
+    case WM_DESTROY:PostQuitMessage(0);return 0;
+    }
+    return DefWindowProc(h,m,w,l);
+}
+static HRESULT failed(){
+    MessageBox(window,L"Установите Microsoft Edge WebView2 Runtime и повторите запуск.",L"PrismStrap",MB_ICONERROR);
+    PostMessage(window,WM_CLOSE,0,0);return S_OK;
+}
+static HRESULT browser(HRESULT hr,ICoreWebView2Controller* c){
+    if(FAILED(hr)||!c)return failed();
+    controller=c;
+    if(FAILED(c->get_CoreWebView2(&view)))return failed();
+    ComPtr<ICoreWebView2Settings> settings;
+    view->get_Settings(&settings);
+    settings->put_AreDevToolsEnabled(FALSE);settings->put_AreDefaultContextMenusEnabled(FALSE);
+    settings->put_IsZoomControlEnabled(FALSE);settings->put_AreHostObjectsAllowed(FALSE);
+    EventRegistrationToken token{};
+    view->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>(
+        [](ICoreWebView2*,ICoreWebView2NavigationStartingEventArgs* a)->HRESULT{
+            LPWSTR url=nullptr;a->get_Uri(&url);
+            if(!url||wcscmp(url,L"about:blank"))a->put_Cancel(TRUE);
+            CoTaskMemFree(url);return S_OK;
+        }).Get(),&token);
+    view->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>(
+        [](ICoreWebView2*,ICoreWebView2WebMessageReceivedEventArgs* a)->HRESULT{
+            LPWSTR message=nullptr;if(FAILED(a->TryGetWebMessageAsString(&message)))return S_OK;
+            wstring cmd(message);CoTaskMemFree(message);
+            if(cmd==L"ready"){
+                ShowWindow(window,autoStart?SW_SHOWMINNOACTIVE:SW_SHOW);
+                if(autoStart)launch();else status(state);
+            }else if(cmd==L"start")launch();
+            else if(cmd==L"stop")stop();
+            else if(cmd==L"quit")PostMessage(window,WM_CLOSE,0,0);
+            else if(cmd==L"min")ShowWindow(window,SW_MINIMIZE);
+            else if(cmd==L"drag"){ReleaseCapture();PostMessage(window,WM_NCLBUTTONDOWN,HTCAPTION,0);}
+            return S_OK;
+        }).Get(),&token);
+    resize();
+    auto r=FindResource(nullptr,MAKEINTRESOURCE(102),RT_RCDATA);
+    auto bytes=(const char*)LockResource(LoadResource(nullptr,r));
+    int n=SizeofResource(nullptr,r);
+    wstring html(n,0);html.resize(MultiByteToWideChar(CP_UTF8,0,bytes,n,html.data(),n));
+    if(FAILED(view->NavigateToString(html.c_str())))return failed();
+    return S_OK;
+}
+static HRESULT environment(HRESULT hr,ICoreWebView2Environment* env){
+    if(FAILED(hr)||!env||FAILED(env->CreateCoreWebView2Controller(window,Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(browser).Get())))return failed();
+    return S_OK;
+}
+int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR args,int){
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    wchar_t file[32768];GetModuleFileName(nullptr,file,32768);exe=file;
+    autoStart=!wcscmp(args,L"--auto");
+    bool loader=!*args||autoStart||!wcscmp(args,L"--updated");
+    CoInitializeEx(nullptr,loader?COINIT_APARTMENTTHREADED:COINIT_MULTITHREADED);
+    try{
+        if(!loader)return runEngine();
+        HANDLE lock=CreateMutex(nullptr,FALSE,L"Local\\PrismStrap.Launcher");
+        if(!lock||GetLastError()==ERROR_ALREADY_EXISTS){
+            HWND other=FindWindow(L"PrismLauncher",nullptr);
+            if(other){ShowWindow(other,SW_RESTORE);SetForegroundWindow(other);}return 0;
+        }
+        PWSTR path=nullptr;
+        if(FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&path)))return 1;
+        profile=wstring(path)+L"\\PrismStrap";CoTaskMemFree(path);
+        fs::create_directories(profile);
+        if(!*args&&fs::exists(profile+L"\\auto-update.txt")&&runEngine()==10)return 0;
+        auto id=to_wstring(GetCurrentProcessId());
+        stopEvent=CreateEvent(nullptr,TRUE,FALSE,(L"Local\\PrismStop."+id).c_str());
+        readyEvent=CreateEvent(nullptr,TRUE,FALSE,(L"Local\\PrismReady."+id).c_str());
+        if(!stopEvent||!readyEvent)return 1;
+        WNDCLASS wc{};wc.lpfnWndProc=proc;wc.hInstance=instance;wc.lpszClassName=L"PrismLauncher";
+        wc.hIcon=LoadIcon(instance,MAKEINTRESOURCE(1));wc.hCursor=LoadCursor(nullptr,IDC_ARROW);
+        RegisterClass(&wc);
+        RECT area;SystemParametersInfo(SPI_GETWORKAREA,0,&area,0);
+        int width=MulDiv(690,GetDpiForSystem(),96),height=MulDiv(470,GetDpiForSystem(),96);
+        window=CreateWindow(wc.lpszClassName,L"PrismStrap",WS_POPUP|WS_MINIMIZEBOX|WS_SYSMENU,
+            (area.right+area.left-width)/2,(area.bottom+area.top-height)/2,width,height,nullptr,nullptr,instance,nullptr);
+        if(!window)return 1;
+        DWORD corners=2;DwmSetWindowAttribute(window,33,&corners,sizeof(corners));
+        SetTimer(window,1,120,nullptr);
+        if(FAILED(CreateCoreWebView2EnvironmentWithOptions(nullptr,(profile+L"\\WebView").c_str(),nullptr,
+            Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(environment).Get())))failed();
+        MSG msg;
+        while(GetMessage(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessage(&msg);}
+        if(controller)controller->Close();
+        view.Reset();controller.Reset();CoUninitialize();return 0;
+    }catch(const _com_error& e){OutputDebugString(e.ErrorMessage());return 2;}
+    catch(...){return 1;}
+}

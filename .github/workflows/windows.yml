@@ -1,0 +1,23 @@
+name: Windows
+on:
+  push:
+    branches: [main, feature/native-hud]
+    paths: ['src/**','native/**','Assets/**','Modules/**','Tests/**','*.ps1','Build.cmd','.github/workflows/windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: .\Build.ps1
+        shell: powershell
+      - run: .\Test.ps1
+        shell: powershell
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PrismStrap-x64
+          path: Build/PrismStrap.exe
+          if-no-files-found: error

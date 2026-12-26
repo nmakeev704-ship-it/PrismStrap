@@ -44,7 +44,7 @@ class Meter {
         }
         return max;
     }
-    static int Main(string[] args){
+    internal static int Main(string[] args){
         Guid id;
         if(args.Length!=1 || !Guid.TryParseExact(args[0],"N",out id))return 87;
         try{

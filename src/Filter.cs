@@ -40,7 +40,7 @@ internal static class Filter {
         try{return (GraphicsCaptureItem)Marshal.GetObjectForIUnknown(raw);}
         finally{Marshal.Release(raw);}
     }
-    [MTAThread] static int Main(string[] args){
+    [MTAThread] internal static int Main(string[] args){
         try{
             SetProcessDPIAware();
             if(args.Length!=12 && args.Length!=13)return 87;
