@@ -12,6 +12,8 @@ function Check-Mode($mode,$expected){
 }
 Check-Mode '--meter' 87
 Check-Mode '--filter' 87
+Check-Mode "--test" 0
+Write-Host "Embedded Clock, Direct3D 11 and 7 ImGui pages OK"
 $meterType=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes("$PSScriptRoot\.stage\Engine.exe")).GetType('Meter')
 $static=[Reflection.BindingFlags]'NonPublic,Static'
 $meterType.GetField('pid',$static).SetValue($null,123)
