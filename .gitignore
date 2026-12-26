@@ -1,0 +1,13 @@
+# Local builds, update backups and logs
+/Build/
+/.stage/
+/Update-error.log
+/PrismStrap.rar
+
+# IDE and OS files
+.vs/
+.idea/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
