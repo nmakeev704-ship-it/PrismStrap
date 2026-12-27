@@ -7,13 +7,16 @@ using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-// Local Discord desktop IPC. No OAuth, account tokens or game identifiers.
+// Local Discord desktop IPC. No OAuth, account tokens or server addresses.
 internal sealed class DiscordPresence : IDisposable {
     readonly JavaScriptSerializer json=new JavaScriptSerializer();
     readonly Thread worker;
     readonly string prefix;
     readonly int processId;
     readonly long start;
+    internal readonly string Nickname;
+    internal readonly int GamePid;
+    readonly string build;
     volatile bool stopping;
     internal volatile string Status="Подключение к Discord…";
     internal readonly string ApplicationId;
@@ -22,11 +25,11 @@ internal sealed class DiscordPresence : IDisposable {
         return id!=null && id.Length>=17 && id.Length<=20 && id[0]!='0'
             && System.Text.RegularExpressions.Regex.IsMatch(id,@"\A[0-9]+\z") && ulong.TryParse(id,out parsed);
     }
-    public DiscordPresence(string id,string pipePrefix="discord-ipc-"){
+    public DiscordPresence(string id,string nickname,int gamePid,TimeSpan elapsed,string version,string pipePrefix="discord-ipc-"){
         if(!Valid(id))throw new ArgumentException("Application ID");
-        ApplicationId=id;prefix=pipePrefix;
+        ApplicationId=id;prefix=pipePrefix;Nickname=nickname;GamePid=gamePid;build=version;
         using(var proc=Process.GetCurrentProcess())processId=proc.Id;
-        start=(long)(DateTime.UtcNow-new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalSeconds;
+        start=(long)(DateTime.UtcNow-elapsed-new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalSeconds;
         worker=new Thread(Run){IsBackground=true,Name="PrismStrap Discord"};
         worker.Start();
     }
@@ -46,7 +49,8 @@ internal sealed class DiscordPresence : IDisposable {
     }
     string Activity(Stream pipe,bool on){
         var nonce=Guid.NewGuid().ToString("N");
-        object activity=on?new {type=0,details="Играет в Roblox",state="PrismStrap HUD",timestamps=new {start=start}}:null;
+        object activity=on?new {type=0,details=String.IsNullOrEmpty(Nickname)?"Играет в Roblox":"Nickname: "+Nickname,
+            state="Version: Beta · Build: "+build,timestamps=new {start=start}}:null;
         Send(pipe,1,new {cmd="SET_ACTIVITY",args=new {pid=processId,activity=activity},nonce=nonce});
         return nonce;
     }

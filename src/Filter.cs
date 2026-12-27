@@ -33,7 +33,7 @@ internal static class Filter {
     [DllImport(User)] static extern IntPtr DispatchMessage(ref Msg message);
 
     static volatile bool done;
-    static GraphicsCaptureItem Target(IntPtr hwnd){
+    internal static GraphicsCaptureItem Target(IntPtr hwnd){
         var factory=(IWindowCapture)WindowsRuntimeMarshal.GetActivationFactory(typeof(GraphicsCaptureItem));
         var guid=new Guid("79C3F95B-31F7-4EC2-A464-632EF5D30760");
         var raw=factory.CreateForWindow(hwnd,ref guid);

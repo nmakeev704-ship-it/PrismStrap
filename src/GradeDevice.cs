@@ -115,18 +115,51 @@ internal sealed class GradeDevice : IDisposable {
         }finally{Release(ref errors);Release(ref blob);}
     }
 
-    public void Open(IntPtr host,int w,int h,int frameWidth,int frameHeight,float[] settings){
-        this.host=host;
-        size=new Pair{x=w,y=h};
+    IntPtr CreateCaptureDevice(){
         int level;
         Check(D3D11CreateDevice(IntPtr.Zero,1,IntPtr.Zero,32,IntPtr.Zero,0,7,
             out device,out level,out ctx));
         Guid dxgiId=new Guid("54ec77fa-1377-44e6-8c32-88fd5f44c84c");
-        IntPtr dxgi=IntPtr.Zero,rt=IntPtr.Zero,back=IntPtr.Zero;
+        IntPtr dxgi=IntPtr.Zero,rt=IntPtr.Zero;
         try{
             Check(Marshal.QueryInterface(device,ref dxgiId,out dxgi));
             Check(CreateDirect3D11DeviceFromDXGIDevice(dxgi,out rt));
             CaptureDevice=(IDirect3DDevice)Marshal.GetObjectForIUnknown(rt);
+            return dxgi;
+        }catch{Release(ref dxgi);throw;}
+        finally{Release(ref rt);}
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct Mapped {public IntPtr data;public int pitch,depth;}
+    delegate int MapResource(IntPtr ctx,IntPtr texture,int index,int access,int flags,out Mapped mapped);
+    delegate void UnmapResource(IntPtr ctx,IntPtr texture,int index);
+    MapResource map;
+    UnmapResource unmap;
+
+    public void OpenReadback(int w,int h){
+        var dxgi=CreateCaptureDevice();
+        Release(ref dxgi);
+        // BGRA8 staging texture, CPU read access only.
+        int[] desc={w,h,1,1,87,1,0,3,0,0x20000,0};
+        Check(Method<MakeResource>(device,5)(device,desc,IntPtr.Zero,out texture));
+        copy=Method<Copy>(ctx,47);
+        map=Method<MapResource>(ctx,14);
+        unmap=Method<UnmapResource>(ctx,15);
+    }
+    public void ReadPixels(IDirect3DSurface surface,Action<IntPtr,int> consume){
+        var source=((IDxgiAccess)surface).GetInterface(ref textureId);
+        try{copy(ctx,texture,source);}finally{Release(ref source);}
+        Mapped pixels;
+        Check(map(ctx,texture,0,1,0,out pixels));
+        try{consume(pixels.data,pixels.pitch);}finally{unmap(ctx,texture,0);}
+    }
+
+    public void Open(IntPtr host,int w,int h,int frameWidth,int frameHeight,float[] settings){
+        this.host=host;
+        size=new Pair{x=w,y=h};
+        IntPtr dxgi=CreateCaptureDevice(),back=IntPtr.Zero;
+        try{
             if(!OpenComposition(dxgi,w,h,out back)){
                 Check(Method<MakeResource>(device,5)(device,new int[]{w,h,1,1,87,1,0,0,32,0,512},IntPtr.Zero,out back));
                 var surfaceId=new Guid("4AE63092-6327-4C1B-80AE-BFE12EA32B86");
@@ -135,7 +168,7 @@ internal sealed class GradeDevice : IDisposable {
                 releaseDC=Method<FreeDc>(surfaceDC,12);
             }
             Check(Method<MakeView>(device,9)(device,back,IntPtr.Zero,out target));
-        }finally{Release(ref dxgi);Release(ref rt);Release(ref back);}
+        }finally{Release(ref dxgi);Release(ref back);}
         byte[] code;
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Grade.hlsl"))
         using(var reader=new BinaryReader(stream))code=reader.ReadBytes((int)stream.Length);

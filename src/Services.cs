@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using FilePath=System.IO.Path;
 
 partial class Engine {
+    string RpcId{get{return DiscordPresence.Valid(DefaultApplicationId)?DefaultApplicationId:s.discordId;}}
     DiscordPresence rpc;
     Process filter;
     string filterError="";
@@ -20,10 +21,12 @@ partial class Engine {
         new[]{1.0,1.0,1.0,0.0,0.0}
     };
     void ValidateFeatures(){
+        // Older versions forced this flag off when there was no application ID.
         if(!DiscordPresence.Valid(s.discordId)){
-            s.discord=false;
-            if(s.discordId==null || s.discordId.Length>20 || !System.Text.RegularExpressions.Regex.IsMatch(s.discordId,@"^[0-9]*$"))s.discordId="";
+            if(!s.rpcPreferenceSet)s.discord=true;
+            s.discordId="";
         }
+        s.rpcPreferenceSet=true;
         if(!(s.gamma>=.7 && s.gamma<=1.5 && s.contrast>=.7 && s.contrast<=1.35 &&
             s.saturation>=0 && s.saturation<=1.5 && Math.Abs(s.warmth)<=1 && s.sharpness>=0 && s.sharpness<=1)){
             s.graphics=false;SetProfile(0);
@@ -35,9 +38,10 @@ partial class Engine {
         s.gamma=a[0];s.contrast=a[1];s.saturation=a[2];s.warmth=a[3];s.sharpness=a[4];
     }
     void UpdateDiscord(){
-        bool wanted=attached && pid!=0 && s.discord && DiscordPresence.Valid(s.discordId);
-        if(rpc!=null && (!wanted || rpc.ApplicationId!=s.discordId)){rpc.Dispose();rpc=null;}
-        if(wanted && rpc==null)rpc=new DiscordPresence(s.discordId);
+        string id=RpcId;
+        bool wanted=attached && pid!=0 && s.discord && DiscordPresence.Valid(id);
+        if(rpc!=null && (!wanted || rpc.ApplicationId!=id || rpc.GamePid!=pid || rpc.Nickname!=username)){rpc.Dispose();rpc=null;}
+        if(wanted && rpc==null)rpc=new DiscordPresence(id,username,pid,sessionTime.Elapsed,BuildVersion);
     }
     void StopFeatures(){
         if(rpc!=null){rpc.Dispose();rpc=null;}

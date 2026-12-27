@@ -6,12 +6,35 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency: prismstrap-${{ github.ref }}
 jobs:
   build:
     runs-on: windows-2022
     timeout-minutes: 20
+    outputs:
+      version: ${{ steps.identity.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: identity
+        name: Select one version for the EXE and release
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          latest=$(git tag --list 'v2.1.*' --sort=-v:refname | grep -E '^v2\.1\.[0-9]+$' | head -1 || true)
+          current=$(git tag --points-at HEAD | grep -E '^v2\.1\.[0-9]+$' | head -1 || true)
+          version=2.1.1
+          if [[ -n "$latest" ]]; then version=${latest#v}; fi
+          if [[ -n "$current" ]]; then
+            version=${current#v}
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]] && ! git diff --quiet "$BEFORE" "$GITHUB_SHA" -- src native Modules Assets Build.ps1; then
+            version="2.1.$((${version##*.} + 1))"
+          fi
+          echo "PRISM_BUILD_VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: .\Build.ps1
         shell: powershell
       - run: .\Test.ps1
@@ -35,7 +58,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    concurrency: prismstrap-releases
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,6 +69,7 @@ jobs:
           path: dist
       - name: Publish the tested EXE when application files change
         env:
+          VERSION: ${{ needs.build.outputs.version }}
           GH_TOKEN: ${{ github.token }}
           BEFORE: ${{ github.event.before }}
         run: |
@@ -54,16 +77,11 @@ jobs:
           if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- src native Modules Assets Build.ps1; then exit 0; fi
           if git tag --points-at HEAD | grep -q '^v2\.1\.'; then exit 0; fi
           previous=$(git tag --list 'v2.1.*' --sort=-v:refname | grep -E '^v2\.1\.[0-9]+$' | head -1 || true)
-          patch=0
-          if [[ -n "$previous" ]]; then patch=$(("${previous##*.}" + 1)); fi
-          tag="v2.1.$patch"
+          [[ "$VERSION" =~ ^2\.1\.[0-9]+$ ]]
+          tag="v$VERSION"
           file=dist/PrismStrap.exe
           test -s "$file"
-          if [[ "$patch" == 0 ]]; then
-            echo 'Компактное меню с отдельным масштабом, объединённый HUD, Visual и Utils в Module Manager и отдельный Music Player. ЛКМ переключает функцию, ПКМ раскрывает настройки карточки.' > notes.md
-          else
-            git log --no-merges --format='- %s' "$previous..HEAD" -- src native Modules Assets Build.ps1 > notes.md
-          fi
+          git log --no-merges --format='- %s' "${previous:-$BEFORE}..HEAD" -- src native Modules Assets Build.ps1 > notes.md
           echo >> notes.md
           echo 'Для работы нужны .NET Framework 4.8 и Microsoft Edge WebView2 Runtime. В игре нажмите правый Shift.' >> notes.md
           echo >> notes.md

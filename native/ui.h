@@ -15,8 +15,8 @@ struct Interface {
     float slide=0;
     std::set<std::string> expanded;
     bool edit=false,dirty=false,quit=false,stars=false,wasMenu=false;
-    std::string action,toast;
-    double until=0;
+    std::string action,toast,replayToast;
+    double until=0,replayUntil=0;
     char search[130]{};
     void receive(const wchar_t*);
     void draw(bool menu);

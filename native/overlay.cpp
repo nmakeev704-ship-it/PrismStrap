@@ -177,6 +177,8 @@ public:
             ui.page=i==5?Interface::Visual:i;
             ui.manager=ui.page==Interface::Visual||ui.page==Interface::Utils;
             ui.slide=ui.manager?1.f:0.f;
+            ui.expanded.clear();
+            if(i==Interface::Utils)ui.expanded.insert("replay");
             if(i==5)ui.expanded={"graphics","cross"};
             auto png=L".stage\\Page-"+std::to_wstring(i)+L".png";
             render(true,screenshots?png.c_str():nullptr);

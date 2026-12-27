@@ -1,5 +1,5 @@
 1 ICON "Assets/PrismStrap.ico"
 101 RCDATA ".stage/Engine.exe"
-102 RCDATA "native/loader.html"
+102 RCDATA ".stage/loader.html"
 103 RCDATA "Assets/Logo.png"
 104 RCDATA ".stage/imgui-1.91.9b/imgui-1.91.9b/LICENSE.txt"

@@ -19,8 +19,11 @@ public class Settings {
     public int shape;
     public double length=9,gap=4,stroke=2,bloom,grain,blur;
     public List<string> favorites=new List<string>();
-    public bool effects=true,graphics=false,discord=false;
+    public bool effects=true,graphics=false,discord=true;
+    public bool replay=false;
+    public int replaySeconds=30;
     public string discordId="";
+    public bool rpcPreferenceSet;
     public double gamma=1.04,contrast=1.10,saturation=1.06,warmth=.10,sharpness=.28;
     public bool fps=true,player=true,unit=true,compact=false,ping=true;
     public string nick="";
@@ -36,7 +39,8 @@ partial class Engine {
     static string config=Path.Combine(folder,"settings.json");
     JavaScriptSerializer json=new JavaScriptSerializer();
     Settings s=new Settings();
-    bool enabled=true,attached,menu,pressed;
+    bool enabled=true,attached,menu,pressed,replayPressed;
+    readonly InstantReplay replay=new InstantReplay();
     int beat,pid,fps,started;
     IntPtr game,overlay;
     Process meter;
@@ -188,6 +192,7 @@ partial class Engine {
             s.length=9;s.stroke=2;s.gap=4;s.shape=0;
         }
         if(s.bloom<0||s.bloom>1||s.blur<0||s.blur>1||s.grain<0||s.grain>1)s.bloom=s.blur=s.grain=0;
+        if(s.replaySeconds!=15&&s.replaySeconds!=30&&s.replaySeconds!=60)s.replaySeconds=30;
         ValidateFeatures();
     }
     // The native renderer returns a full settings snapshot only on edits.
@@ -200,6 +205,11 @@ partial class Engine {
         }
         try{
             switch(change.action){
+                case "saveReplay":if(s.replay)replay.Save();break;
+                case "replayFolder":
+                    Directory.CreateDirectory(InstantReplay.Folder);
+                    Process.Start(new ProcessStartInfo(InstantReplay.Folder){UseShellExecute=true});
+                    break;
                 case "hide":menu=false;SetForegroundWindow(game);break;
                 case "hud":enabled=!enabled;break;
                 case "verify":
@@ -245,9 +255,10 @@ partial class Engine {
     }
     string Snapshot(){
         var t=sessionTime.Elapsed;
-        var state=json.Serialize(new {settings=s,enabled,available,labels=Labels(),fps,latency,nick=Nick,history,
+        string replayNotice=replay.TakeNotice();
+        var state=json.Serialize(new {build=BuildVersion,replayNotice,replayStatus=replay.Status,settings=s,enabled,available,labels=Labels(),fps,latency,nick=Nick,history,
             session=((int)t.TotalHours).ToString("00")+t.ToString(@"\:mm\:ss"),error,notice,track,filterError,
-            status=rpc==null?"Discord выключен":rpc.Status, startup=File.Exists(StartupLink),update=File.Exists(UpdateFlag),
+            status=rpc!=null?rpc.Status:!s.discord?"Discord выключен":DiscordPresence.Valid(RpcId)?"Ожидание игры":"Не задан Application ID", startup=File.Exists(StartupLink),update=File.Exists(UpdateFlag),
             measuring=beat-started<320});
         notice="";return state;
     }
@@ -299,8 +310,10 @@ partial class Engine {
                             pid=0;attached=false;sessionTime.Reset();history.Clear();game=IntPtr.Zero;lost=0;
                         }
                         UpdateDiscord();
-                        if(beat%768==1&&s.player&&nameFile!=null){
-                            nameFile.Refresh();if(nameFile.Exists&&nameFile.LastWriteTimeUtc!=lastRead)ReadName();
+                        if(beat%768==1&&(s.player||s.discord)&&nameFile!=null){
+                            nameFile.Refresh();
+                            if(!nameFile.Exists)username="";
+                            else if(username.Length==0||nameFile.LastWriteTimeUtc!=lastRead)ReadName();
                         }
                     }
                     bool inGame=attached&&active==pid&&front==game;
@@ -315,6 +328,10 @@ partial class Engine {
                     if(beat%16==1||send||visible!=show){Counter();send=true;}
                     if(dirty&&beat>=saveAt)Save();
                     if(inGame)Probe();
+                    replay.Update(s.replay&&attached?game:IntPtr.Zero,pid,inGame&&!menu,s.replaySeconds);
+                    bool f8=s.replay&&(GetAsyncKeyState(0x77)&0x8000)!=0;
+                    if(s.replay&&inGame&&!menu&&f8&&!replayPressed)replay.Save();
+                    replayPressed=f8;
                     if(show||visible||beat%8==0){
                         var response=frame(show?game:IntPtr.Zero,menu?1:0,show&&send?Snapshot():null,out overlay);
                         send=false;
@@ -331,7 +348,7 @@ partial class Engine {
                 return 0;
             }finally{
                 if(dirty)Save();
-                StopFeatures();StopMeter();frame(IntPtr.Zero,-2,null,out overlay);
+                try{replay.Dispose();}finally{StopFeatures();StopMeter();frame(IntPtr.Zero,-2,null,out overlay);}
             }
         }
     }

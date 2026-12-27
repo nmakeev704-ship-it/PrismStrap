@@ -6,6 +6,23 @@ if(!$vs){throw 'Install Visual Studio 2022 Desktop development with C++'}
 & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
 Set-Location -LiteralPath $PSScriptRoot
 New-Item -ItemType Directory -Force .stage,Build | Out-Null
+$version=$env:PRISM_BUILD_VERSION
+if(!$version){
+ $version='2.1.1'
+ if((Get-Command git -ErrorAction SilentlyContinue) -and ((Test-Path "$PSScriptRoot\.git") -or (Test-Path "$PSScriptRoot\..\..\.git"))){
+  $latest=git tag --merged HEAD --sort=-v:refname --list 'v2.1.*' | Where-Object {$_ -match '^v2\.1\.[0-9]+$'} | Select-Object -First 1
+  if($latest -and ([version]$latest.Substring(1) -gt [version]$version)){$version=$latest.Substring(1)}
+ }
+}
+if($version -notmatch '\A[0-9]+\.[0-9]+\.[0-9]+\z'){throw 'Invalid build version'}
+$appId=''
+if(Test-Path src\DiscordApplicationId.txt){
+ $appId=[IO.File]::ReadAllText("$PSScriptRoot\src\DiscordApplicationId.txt").Trim()
+ [uint64]$parsedId=0
+ if($appId -notmatch '\A[1-9][0-9]{16,19}\z' -or ![uint64]::TryParse($appId,[ref]$parsedId)){throw 'Invalid Discord Application ID'}
+}
+"partial class Engine { const string BuildVersion=""$version"", DefaultApplicationId=""$appId""; }" | Set-Content .stage\Identity.cs -Encoding Ascii
+[IO.File]::WriteAllText("$PSScriptRoot\.stage\loader.html",[IO.File]::ReadAllText("$PSScriptRoot\native\loader.html").Replace('{{VERSION}}',$version))
 function Fetch-PrismDependency($name,$url,$check) {
  $path=".stage\$name"
  if(Test-Path "$path\$check"){return}
@@ -32,7 +49,7 @@ foreach($file in Get-ChildItem Modules -Filter '*.cs' -File){
 }
 $hashes | Set-Content .stage\modules.txt -Encoding Ascii
 $refs+='/resource:.stage\modules.txt,ModuleHashes'
-& $csc /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe /main:Engine /out:.stage\Engine.exe /r:Microsoft.CSharp.dll /r:System.Web.Extensions.dll /resource:src\Grade.hlsl,Grade.hlsl @refs src\*.cs
+& $csc /nologo /codepage:65001 /optimize+ /platform:x64 /target:exe /main:Engine /r:System.Drawing.dll /out:.stage\Engine.exe /r:Microsoft.CSharp.dll /r:System.Web.Extensions.dll /resource:src\Grade.hlsl,Grade.hlsl @refs .stage\Identity.cs src\*.cs
 if($LASTEXITCODE){throw 'Engine build failed'}
 $web='.stage\webview-1.0.2903.40\build\native'
 $img='.stage\imgui-1.91.9b\imgui-1.91.9b'

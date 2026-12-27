@@ -52,6 +52,9 @@ void icon(int id,float x,float y,ImU32 c){
     case 4:for(int a:{-10,2})for(int b:{-10,2})dl->AddRect(at(x+a,y+b),at(x+a+8,y+b+8),c,2*k,0,2*k);break;
     case 5:circle(0,0,10);for(int a:{-1,1}){l(0,a*6,0,a*14);l(a*6,0,a*14,0);}break;
     case 6:circle(-3,-3,7);l(2,2,11,11);break;
+    case 12:
+        circle(0,0,11);l(-10,-5,-11,-13);l(-10,-5,-3,-7);
+        dl->AddTriangleFilled(at(x-3,y-5),at(x-3,y+5),at(x+5,y),c);break;
     case 11:
         dl->AddRect(at(x-14,y-10),at(x+14,y+10),c,3*k,0,2*k);
         for(int r:{-5,0})for(int a:{-9,-3,3,9})l(a-1,r,a+1,r);
@@ -107,6 +110,10 @@ void drag(const char* id,ImVec2 pos,ImVec2 dim,const char* x,const char* y,Inter
 void Interface::receive(const wchar_t* data){
     state=Json::parse(wstring(data));settings=state.at("settings");
     if(!val(state,"notice").empty())notify(val(state,"notice"));
+    if(!val(state,"replayNotice").empty()){
+        replayToast=val(state,"replayNotice");replayUntil=I::GetTime()+3;
+        notify(replayToast);
+    }
 }
 void Interface::notify(string msg){toast=msg;until=I::GetTime()+3;}
 void Interface::toggle(const char* label,const char* key,const char* hint,const char* command){
@@ -116,7 +123,6 @@ void Interface::toggle(const char* label,const char* key,const char* hint,const 
     box(708,y+19,61,32,checked?accent:IM_COL32(66,66,66,255),16);
     dl->AddCircleFilled(at(724+(checked?29:0),y+35),13*k,white,32);
     if(click){
-        if(!strcmp(key,"discord")&&!checked&&val(settings,"discordId").size()<17){notify("Проверьте Application ID");return;}
         if(command)action=command;
         else{settings[key]=!checked;dirty=true;}
         if(on(settings,"alerts"))notify(string(label)+(checked?" · выкл.":" · вкл."));
@@ -259,6 +265,12 @@ void Interface::draw(bool menu){
             k=1;origin={};if(button("Готово",screen.x/2-82,screen.y-76,164,50,true))edit=false;
         }
     }
+    if(!menu&&I::GetTime()<replayUntil){
+        k=1;origin={};
+        float w=min(screen.x-12,width(replayToast,20)+36);
+        box((screen.x-w)/2,20,w,44,bg,10,accent);
+        text((screen.x-w)/2+18,42,replayToast,20,white,false,w-30);
+    }
     I::End();
 }
 
@@ -307,11 +319,9 @@ void Interface::cards(){
                 if(enabled)mods.erase(pluginIt);else mods.push_back(key);
                 dirty=true;
             }else if(key=="enabled")action="hud";
-            else if(key=="discord"&&!enabled&&val(settings,"discordId").size()<17){
-                expanded.insert(key);open=true;notify("Введите Application ID");
-            }else{settings[key]=!enabled;dirty=true;}
+            else{settings[key]=!enabled;dirty=true;}
         }
-        if(click&&on(settings,"alerts")&&key!="discord")notify(title+(enabled?" · выкл.":" · вкл."));
+        if(click&&on(settings,"alerts"))notify(title+(enabled?" · выкл.":" · вкл."));
         if(hover)I::SetMouseCursor(ImGuiMouseCursor_Hand);
         icon(symbol,32,34,enabled?accent:muted);
         text(60,33,title,29,white,true,236);
@@ -356,17 +366,26 @@ void Interface::cards(){
                 if(full("Дать доступ к ETW")){
                     if(enabled&&on(state,"enabled"))action="admin";else notify("Включите HUD и FPS");
                 }
-            }else if(key=="player"||key=="discord"){
-                bool rpc=key=="discord";
-                const char* name=rpc?"discordId":"nick";
-                string value=val(settings,name);
-                note(rpc?"Application ID":"Пустое поле — автоопределение");
-                if(input(name,value,rpc?20:24,18,y,358,rpc&&enabled?ImGuiInputTextFlags_ReadOnly:0)){
-                    if(!rpc||value.find_first_not_of("0123456789")==string::npos){settings[name]=value;dirty=true;}
-                }
+            }else if(key=="player"){
+                string value=val(settings,"nick");
+                note("Пустое поле — автоопределение");
+                if(input("nick",value,24,18,y,358)){settings["nick"]=value;dirty=true;}
                 y+=55;
-                if(!rpc&&full("Обновить ник"))action="name";
-                if(rpc)note(enabled?"Для ввода отключите RPC":"Без токена Discord");
+                if(full("Обновить ник"))action="name";
+            }else if(key=="replay"){
+                note("Буфер · последние секунды");
+                for(int i=0;i<3;i++){
+                    int duration=15<<i;
+                    if(button(to_string(duration)+" с",18+122*i,y,114,42,settings["replaySeconds"]==duration)){
+                        settings["replaySeconds"]=duration;dirty=true;
+                    }
+                }
+                y+=50;
+                note("До 720p · 24 FPS · без звука");
+                if(full("Сохранить повтор  ·  F8")){
+                    if(enabled)action="saveReplay";else notify("Включите Instant Replay");
+                }
+                if(full("Открыть папку"))action="replayFolder";
             }else if(key=="keys"){
                 slider("Размер клавиш","keyScale",.65f,1.6f);
                 if(full("Переместить виджеты"))edit=true;
@@ -432,7 +451,7 @@ void Interface::cards(){
         tile("cross","Прицел","Форма, цвет и размер",5);
         tile("effects","Эффекты","Bloom, Film Grain, Motion Blur",1);
     }else{
-        tile("discord","Discord RPC",val(state,"status"),4);
+        tile("replay","Instant Replay",val(state,"replayStatus"),12);
         for(auto& n:state["available"]){
             string name=n.get<string>();tile(name,name,"Встроенный модуль",4,true);
         }
@@ -452,6 +471,7 @@ void Interface::preferences(){
     row("Стандартная тема");
     if(button("Сбросить",619,rowY-66)){settings["tint"]="A9CBDD";settings["baseColor"]="0B0B0B";dirty=true;}
     toggle("Уведомления","alerts","Подтверждения переключений");
+    toggle("Discord RPC","discord",val(state,"status").c_str());
     toggle("Автозагрузка","startup","Ожидать Roblox при входе в Windows","startup");
     toggle("Локальная пересборка","update","Для доверенной папки с исходниками","update");
 }
@@ -515,7 +535,7 @@ void Interface::panel(){
         I::PopClipRect();
     }
     nav(Music,275+extra,8);nav(Settings,345+extra,9);
-    text(35,656,"PrismStrap  2.1.1",22,muted);
+    text(35,656,"PrismStrap  "+val(state,"build"),22,muted);
     dl->AddCircleFilled(at(43,707),7*k,IM_COL32(111,227,187,255));
     text(65,707,"Roblox активен",25,white,true);
     text(350,52,titles[page],42,white,true);
