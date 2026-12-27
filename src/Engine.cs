@@ -20,9 +20,6 @@ public class Settings {
     public double length=9,gap=4,stroke=2,bloom,grain,blur;
     public List<string> favorites=new List<string>();
     public bool effects=true,graphics=false,discord=true;
-    public bool vignette,bars,eco,quickShot;
-    public bool ecoCapture=true,ecoEffects=true;
-    public double shade=.45,barHeight=.10;
     public bool replay=false,clipExport,streamer,stopwatch;
     public bool hideTrack=true,hideRpc=true,watchHud=true;
     public int bitrate=5;
@@ -46,7 +43,7 @@ partial class Engine {
     Settings s=new Settings();
     bool enabled=true,attached,menu,pressed,replayPressed;
     readonly RunTimer timer=new RunTimer();
-    bool prevStart,prevLap,prevShot;
+    bool prevStart,prevLap;
     readonly InstantReplay replay=new InstantReplay();
     int beat,pid,fps,started;
     IntPtr game,overlay;
@@ -199,8 +196,6 @@ partial class Engine {
             s.length=9;s.stroke=2;s.gap=4;s.shape=0;
         }
         if(s.bloom<0||s.bloom>1||s.blur<0||s.blur>1||s.grain<0||s.grain>1)s.bloom=s.blur=s.grain=0;
-        if(!(s.shade>=0&&s.shade<=1))s.shade=.45;
-        if(!(s.barHeight>=.02&&s.barHeight<=.25))s.barHeight=.10;
         if(s.bitrate!=3&&s.bitrate!=5&&s.bitrate!=8)s.bitrate=5;
         if(!s.stopwatch)timer.Pause();
         if(s.replaySeconds!=15&&s.replaySeconds!=30&&s.replaySeconds!=60)s.replaySeconds=30;
@@ -220,10 +215,6 @@ partial class Engine {
                 case "watchLap":if(s.stopwatch)timer.Lap();break;
                 case "watchReset":timer.Reset();break;
                 case "exportLatest":replay.ConvertLatest(s.bitrate);break;
-                case "shotFolder":
-                    Directory.CreateDirectory(InstantReplay.Pictures);
-                    Process.Start(new ProcessStartInfo(InstantReplay.Pictures){UseShellExecute=true});
-                    break;
                 case "saveReplay":if(s.replay)replay.Save(s.clipExport?s.bitrate:0);break;
                 case "replayFolder":
                     Directory.CreateDirectory(InstantReplay.Folder);
@@ -348,11 +339,7 @@ partial class Engine {
                     if(beat%16==1||send||visible!=show){Counter();send=true;}
                     if(dirty&&beat>=saveAt)Save();
                     if(inGame)Probe();
-                    replay.Update(s.replay&&attached?game:IntPtr.Zero,pid,inGame&&!menu,s.replaySeconds,s.eco&&s.ecoCapture);
-                    bool f4=s.quickShot&&(GetAsyncKeyState(0x73)&0x8000)!=0;
-                    if(f4&&!prevShot&&inGame&&!menu&&(GetAsyncKeyState(0x12)&0x8000)==0)
-                        replay.Screenshot(game,pid);
-                    prevShot=f4;
+                    replay.Update(s.replay&&attached?game:IntPtr.Zero,pid,inGame&&!menu,s.replaySeconds);
                     bool f6=s.stopwatch&&(GetAsyncKeyState(0x75)&0x8000)!=0;
                     bool f7=s.stopwatch&&(GetAsyncKeyState(0x76)&0x8000)!=0;
                     if(inGame&&!menu&&s.stopwatch){
@@ -414,21 +401,6 @@ partial class Engine {
                 e.Apply("{\"action\":\"watchReset\"}");
                 if(e.timer.Running||e.timer.Laps.Length!=0)return 13;
                 e.s.stopwatch=false;
-                e.SetProfile(3);e.s.bloom=.3;e.s.blur=.2;e.s.eco=true;
-                if(!e.NeutralGrade||e.HeavyEffects)return 14;
-                e.s.eco=false;
-                if(e.NeutralGrade||!e.HeavyEffects||e.s.bloom!=.3||e.s.blur!=.2)return 15;
-                e.s.bloom=e.s.blur=0;e.SetProfile(0);
-                string temp=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"))).FullName;
-                try{
-                    using(var image=new System.Drawing.Bitmap(80,48)){
-                        image.SetPixel(4,5,System.Drawing.Color.Red);
-                        InstantReplay.WritePng(image,temp);
-                    }
-                    using(var saved=new System.Drawing.Bitmap(Directory.GetFiles(temp,"*.png").Single())){
-                        if(saved.Width!=80||saved.Height!=48||saved.GetPixel(4,5).R!=255)return 16;
-                    }
-                }finally{Directory.Delete(temp,true);}
                 e.notice="";e.s.menuScale=2.0/3.0;
                 var frame=Renderer();IntPtr window;
                 return frame(IntPtr.Zero,2,e.Snapshot(),out window)==IntPtr.Zero?0:8;
