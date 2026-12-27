@@ -78,7 +78,7 @@ partial class Engine {
             var path=exe;
             var hudHandle=overlay;
             var args=String.Format(CultureInfo.InvariantCulture,"{0} {1} {2} {3:F3} {4:F3} {5:F3} {6:F3} {7:F3} {8:F3} {9:F3} {10:F3} {11}",
-                game.ToInt64(),hudHandle.ToInt64(),pid,s.gamma,s.contrast,s.saturation,s.warmth,s.sharpness,s.bloom,s.grain,s.blur,IntPtr.Zero.ToInt64());
+                game.ToInt64(),hudHandle.ToInt64(),pid,s.gamma,s.contrast,s.saturation,s.warmth,s.sharpness,s.effects?s.bloom:0,s.effects?s.grain:0,s.effects?s.blur:0,IntPtr.Zero.ToInt64());
             args+=" "+IntPtr.Zero.ToInt64().ToString(CultureInfo.InvariantCulture);
             using(File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
 

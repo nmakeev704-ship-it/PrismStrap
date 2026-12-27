@@ -52,15 +52,15 @@ jobs:
         run: |
           set -euo pipefail
           if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- src native Modules Assets Build.ps1; then exit 0; fi
-          if git tag --points-at HEAD | grep -q '^v2\.0\.'; then exit 0; fi
-          previous=$(git tag --list 'v2.0.*' --sort=-v:refname | grep -E '^v2\.0\.[0-9]+$' | head -1 || true)
+          if git tag --points-at HEAD | grep -q '^v2\.1\.'; then exit 0; fi
+          previous=$(git tag --list 'v2.1.*' --sort=-v:refname | grep -E '^v2\.1\.[0-9]+$' | head -1 || true)
           patch=0
           if [[ -n "$previous" ]]; then patch=$(("${previous##*.}" + 1)); fi
-          tag="v2.0.$patch"
+          tag="v2.1.$patch"
           file=dist/PrismStrap.exe
           test -s "$file"
           if [[ "$patch" == 0 ]]; then
-            echo 'Один PrismStrap.exe для Windows x64. Новый лоадер WebView2 с кнопками «Запуск» и «Остановить», интерфейс на DirectX 11 и Dear ImGui, встроенные модули и фильтры.' > notes.md
+            echo 'Компактное меню с отдельным масштабом, объединённый HUD, Visual и Utils в Module Manager и отдельный Music Player. ЛКМ переключает функцию, ПКМ раскрывает настройки карточки.' > notes.md
           else
             git log --no-merges --format='- %s' "$previous..HEAD" -- src native Modules Assets Build.ps1 > notes.md
           fi

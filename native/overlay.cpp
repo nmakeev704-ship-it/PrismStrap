@@ -152,14 +152,14 @@ public:
         ui.receive(data);resize(1280,800);
         ui.state["nick"]="PrismPlayer";ui.state["fps"]=144;ui.state["latency"]=32;
         bool screenshots=GetEnvironmentVariableW(L"PRISM_TEST_PREVIEWS",nullptr,0)>0;
-        for(int i=0;i<7;i++){
-            ui.page=i;
-            for(int j=0;j<((i==4||i==6)?4:1);j++){
-                ui.module=ui.center=j;
-                auto png=L".stage\\Page-"+std::to_wstring(i)+L"-"+std::to_wstring(j)+L".png";
-                render(true,screenshots?png.c_str():nullptr);
-                if(ImGui::GetDrawData()->TotalVtxCount<100)throw std::runtime_error("Empty menu");
-            }
+        for(int i=0;i<6;i++){
+            ui.page=i==5?Interface::Visual:i;
+            ui.manager=ui.page==Interface::Visual||ui.page==Interface::Utils;
+            ui.slide=ui.manager?1.f:0.f;
+            if(i==5)ui.expanded={"graphics","cross"};
+            auto png=L".stage\\Page-"+std::to_wstring(i)+L".png";
+            render(true,screenshots?png.c_str():nullptr);
+            if(ImGui::GetDrawData()->TotalVtxCount<100)throw std::runtime_error("Empty menu");
         }
         ui.settings["keys"]=true;ui.settings["cross"]=true;render(false);
         // Probe from a different thread, without moving the real pointer.

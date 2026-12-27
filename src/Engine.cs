@@ -12,13 +12,14 @@ using System.Linq;
 using System.Web.Script.Serialization;
 
 public class Settings {
+    public double menuScale=2.0/3.0;
     public double keyX=24,keyY=112,keyScale=1;
     public bool graph,keys,session,cross,dot=true,alerts=true;
     public string aimColor="65FBD5",tint="A9CBDD",baseColor="0B0B0B";
     public int shape;
     public double length=9,gap=4,stroke=2,bloom,grain,blur;
     public List<string> favorites=new List<string>();
-    public bool graphics=false,discord=false;
+    public bool effects=true,graphics=false,discord=false;
     public string discordId="";
     public double gamma=1.04,contrast=1.10,saturation=1.06,warmth=.10,sharpness=.28;
     public bool fps=true,player=true,unit=true,compact=false,ping=true;
@@ -181,6 +182,7 @@ partial class Engine {
         if(!Regex.IsMatch(s.baseColor??"","^[0-9a-fA-F]{6}$"))s.baseColor="0B0B0B";
         if(s.scale<.7||s.scale>2)s.scale=1;
         if(s.opacity<.2||s.opacity>1)s.opacity=.93;
+        if(!(s.menuScale>=.5&&s.menuScale<=1.5))s.menuScale=2.0/3.0;
         if(s.keyScale<.65||s.keyScale>1.6)s.keyScale=1;
         if(s.length<1||s.length>24||s.stroke<1||s.stroke>6||s.gap<0||s.gap>16||s.shape<0||s.shape>2){
             s.length=9;s.stroke=2;s.gap=4;s.shape=0;
@@ -350,9 +352,10 @@ partial class Engine {
                 var e=new Engine();e.Validate();e.LoadModules();
                 e.s.modules.Add("Clock.dll");e.LoadModules();
                 if(e.Labels().Count!=1)return 7;
-                e.s.nick="Тест";e.s.keyX=181;e.s.keyScale=.85;
+                if(Math.Abs(e.s.menuScale-2.0/3.0)>.001)return 10;
+                e.s.menuScale=.85;e.s.nick="Тест";e.s.keyX=181;e.s.keyScale=.85;
                 e.Apply(e.json.Serialize(new Change{settings=e.s,action="verify"}));
-                if(e.Nick!="Тест"||e.s.keyX!=181||e.s.keyScale!=.85||!e.notice.StartsWith("SHA-256"))return 9;
+                if(e.s.menuScale!=.85||e.Nick!="Тест"||e.s.keyX!=181||e.s.keyScale!=.85||!e.notice.StartsWith("SHA-256"))return 9;
                 e.notice="";
                 var frame=Renderer();IntPtr window;
                 return frame(IntPtr.Zero,2,e.Snapshot(),out window)==IntPtr.Zero?0:8;

@@ -17,7 +17,7 @@ function Check-Mode($mode,$expected){
 Check-Mode '--meter' 87
 Check-Mode '--filter' 87
 Check-Mode "--test" 0
-Write-Host "Embedded Clock, Direct3D 11 and 7 ImGui pages, cross-thread HUD mouse routing and capture release OK"
+Write-Host "Embedded Clock, Direct3D 11 and 5 ImGui pages and expanded cards, cross-thread HUD mouse routing and capture release OK"
 Check-Mode "--test-loader" 0
 if($env:PRISM_TEST_PREVIEWS){
  Add-Type -AssemblyName System.Drawing

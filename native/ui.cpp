@@ -52,6 +52,9 @@ void icon(int id,float x,float y,ImU32 c){
     case 4:for(int a:{-10,2})for(int b:{-10,2})dl->AddRect(at(x+a,y+b),at(x+a+8,y+b+8),c,2*k,0,2*k);break;
     case 5:circle(0,0,10);for(int a:{-1,1}){l(0,a*6,0,a*14);l(a*6,0,a*14,0);}break;
     case 6:circle(-3,-3,7);l(2,2,11,11);break;
+    case 8:l(-6,7,-6,-8);l(-6,-8,10,-11);l(10,-11,10,4);
+        dl->AddCircleFilled(at(x-10,y+8),5*k,c);dl->AddCircleFilled(at(x+6,y+5),5*k,c);break;
+    case 9:for(int i=-1;i<=1;i++){l(-12,i*9,12,i*9);dl->AddCircleFilled(at(x+(i?5:-5),y+i*9),4*k,c);}break;
     case 7:for(int i=0;i<4;i++)box(x-12+i*7,y+6-i*5,4,5+i*5,c,0);break;
     }
 }
@@ -114,33 +117,6 @@ void Interface::toggle(const char* label,const char* key,const char* hint,const 
         if(on(settings,"alerts"))notify(string(label)+(checked?" · выкл.":" · вкл."));
     }
 }
-void Interface::slider(const char* label,const char* key,float min,float max){
-    float y=rowY+25;
-    if(page!=4&&page!=5)box(0,rowY,790,50,card,11,edge);
-    text(22,y,label,23,white,false,236);
-    float value=num(settings,key);
-    hit(key,257,rowY+3,433,44);
-    if(I::IsItemActive()){
-        float fraction=clamp((I::GetIO().MousePos.x-at(266,0).x)/(415*k),0.f,1.f);
-        float next=round((min+fraction*(max-min))*100)/100;
-        if(next!=value){settings[key]=value=next;dirty=true;}
-    }
-    float right=266+415*(value-min)/(max-min);
-    box(266,y-2.5f,415,5,edge,2.5f);
-    box(266,y-2.5f,right-266,5,accent,2.5f);
-    dl->AddCircleFilled(at(right,y),k*(I::IsItemHovered()?10.f:8.f),white,24);
-    char number[32];snprintf(number,sizeof(number),"%.2f",value);
-    text(766-width(number,22,true),y,number,22,accent,true);
-    rowY+=page==4||page==5?50:58;
-}
-void Interface::field(const char* label,const char* key,const char* hint,int limit){
-    float y=rowY;row(label,hint,419);string v=val(settings,key);
-    bool discord=!strcmp(key,"discordId");
-    if(input(key,v,limit,456,y+13,310,discord?(on(settings,"discord")?ImGuiInputTextFlags_ReadOnly:ImGuiInputTextFlags_CharsDecimal):0)){
-        if(discord&&v.find_first_not_of("0123456789")!=string::npos)return;
-        settings[key]=v;dirty=true;
-    }
-}
 void Interface::color(const char* label,const char* key){
     float y=rowY;row(label);
     ImVec4 c=I::ColorConvertU32ToFloat4(hex(val(settings,key)));
@@ -149,171 +125,6 @@ void Interface::color(const char* label,const char* key){
         char code[10];snprintf(code,sizeof(code),"%02X%02X%02X",(int)round(c.x*255),(int)round(c.y*255),(int)round(c.z*255));
         settings[key]=code;dirty=true;
     }
-}
-void Interface::tabs(const char** items,int& selected){
-    for(int i=0;i<4;i++)if(button(items[i],357+i*202,126,192,50,i==selected)){
-        selected=i;if(page==6&&i==2)action="refresh";
-    }
-}
-void Interface::options(){
-    if(page==0){
-        toggle("HUD","enabled","Показывать поверх активного окна Roblox","hud");
-        toggle("Keystrokes","keys","WASD, пробел, ЛКМ и ПКМ");
-        row("Перемещение","Перетащите виджеты и нажмите «Готово»");
-        if(button("Переместить",593,rowY-66,172))edit=true;
-        slider("Размер клавиш","keyScale",.65f,1.6f);
-        toggle("Ping","ping","ICMP до www.roblox.com");
-        toggle("График FPS","graph");
-        toggle("Время сессии","session");
-        row("Сброс позиции");
-        if(button("HUD",458,rowY-66)){settings["x"]=24;settings["y"]=24;dirty=true;}
-        if(button("Keystrokes",610,rowY-66,154)){
-            settings["keyX"]=24;settings["keyY"]=112;settings["keyScale"]=1;dirty=true;
-        }
-    }else if(page==1){
-        toggle("Счётчик FPS","fps");toggle("Подпись FPS","unit");
-        row("Windows ETW",val(state,"error").empty()?"Доступ для счётчика FPS":val(state,"error"));
-        if(button("Дать доступ",594,rowY-66,172)){
-            if(on(settings,"fps")&&on(state,"enabled"))action="admin";else notify("Включите HUD и FPS");
-        }
-    }else if(page==2){
-        toggle("Показывать ник","player");
-        field("Свой ник","nick","Оставьте пустым для автоопределения",24);
-        row("Roblox",val(state,"nick").empty()?"Ник не найден":val(state,"nick"));
-        if(button("Обновить",630,rowY-66))action="name";
-    }else{
-        row("Акцент");int i=0;
-        for(auto c:{"A9CBDD","83E4D2","B8A0FF","FFD393"}){
-            float x=504+i*67.f;
-            if(hit(c,x,rowY-66,47,47)){settings["tint"]=c;settings["color"]=i;dirty=true;}
-            box(x,rowY-66,47,47,hex(c),10,c==val(settings,"tint")?white:0);i++;
-        }
-        slider("Масштаб","scale",.7f,2);slider("Непрозрачность","opacity",.2f,1);
-        toggle("Компактный вид","compact");
-    }
-}
-void Interface::modules(){
-    if(module==0||module==3){
-        string detail=val(state,"filterError");
-        toggle("Цветокоррекция","graphics",detail.empty()?"Обработка окна Roblox через Direct3D 11":detail.c_str());
-        if(module==0){
-            const char* labels[]={"Естественный","Кино","Чёткость","Без эффектов"};
-            const double profiles[][5]={{1.04,1.10,1.06,.1,.28},{1.09,1.18,.88,.34,.14},{1.01,1.12,1,0,.64},{1,1,1,0,0}};
-            const char* keys[]={"gamma","contrast","saturation","warmth","sharpness"};
-            for(int i=0;i<4;i++){
-                bool selected=true;
-                for(int j=0;j<5;j++)selected&=abs(num(settings,keys[j])-profiles[i][j])<.001;
-                if(button(labels[i],i*199.f,rowY,191,46,selected)){
-                    for(int j=0;j<5;j++)settings[keys[j]]=profiles[i][j];
-                    if(i==3)for(auto key:{"bloom","grain","blur"})settings[key]=0;
-                    dirty=true;
-                }
-            }
-            rowY+=61;box(0,rowY,790,264,card,11,edge);rowY+=7;
-            slider("Гамма","gamma",.7f,1.5f);slider("Контраст","contrast",.7f,1.35f);
-            slider("Насыщенность","saturation",0,1.5f);slider("Теплота","warmth",-1,1);
-            slider("Резкость","sharpness",0,1);
-        }else{
-            box(0,rowY,790,164,card,11,edge);rowY+=7;
-            slider("Bloom","bloom",0,1);slider("Film Grain","grain",0,1);slider("Motion Blur","blur",0,1);
-        }
-    }else if(module==1){
-        toggle("Discord Rich Presence","discord",val(state,"status").c_str());
-        field("Application ID","discordId","Только ID приложения, без токена",20);
-        row("Играет в Roblox","PrismStrap HUD  ·  время сеанса");
-        text(5,rowY+17,"Нужен Discord для Windows. Игровой ник и сервер не передаются.",20,muted);
-    }else{
-        row("Встроенные модули","Проверка SHA-256 модулей");
-        if(button("Проверить",581,rowY-66,185))action="verify";
-        auto& enabled=settings["modules"];
-        for(auto& n:state["available"]){
-            string name=n.get<string>();row(name);I::PushID(name.c_str());
-            auto it=find(enabled.begin(),enabled.end(),n);
-            if(button(it==enabled.end()?"Включить":"Выключить",581,rowY-66,185)){
-                if(it==enabled.end())enabled.push_back(n);else enabled.erase(it);
-                dirty=true;
-            }
-            I::PopID();
-        }
-    }
-}
-void Interface::hub(){
-    if(center==0){
-        string query=search;
-        if(input("##search",query,32,0,0,447))strcpy_s(search,query.c_str());
-        if(query.empty()&&!I::IsItemActive())text(14,22,"Поиск модулей",21,muted);
-        if(button("Избранное",466,0,178,44,stars))stars=!stars;
-        if(button("Все",655,0,130,44)){stars=false;search[0]=0;}
-        rowY=56;
-        auto& fav=settings["favorites"];
-        auto lower=[](string t){
-            wstring w(t.size(),0);
-            w.resize(MultiByteToWideChar(CP_UTF8,0,t.data(),(int)t.size(),w.data(),(int)t.size()));
-            CharLowerBuffW(w.data(),(DWORD)w.size());return w;
-        };
-        auto add=[&](string name,int p,int m=0){
-            auto it=find(fav.begin(),fav.end(),name);
-            bool yes=it!=fav.end();
-            if((stars&&!yes)||lower(name).find(lower(query))==wstring::npos)return;
-            I::PushID(name.c_str());row(name);
-            if(hit("favorite",514,rowY-68,60,50)){
-                if(yes)fav.erase(it);else fav.push_back(name);dirty=true;
-            }
-            ImVec2 points[10];
-            for(int i=0;i<10;i++){
-                float a=i*.628319f-1.5708f,r=i%2?7.f:15.f;
-                points[i]=at(544+cos(a)*r,rowY-43+sin(a)*r);
-            }
-            if(yes)dl->AddConcavePolyFilled(points,10,accent);else dl->AddPolyline(points,10,muted,ImDrawFlags_Closed,2*k);
-            if(button("Открыть",595,rowY-66,168)){page=p;module=m;}
-            I::PopID();
-        };
-        add("FPS · счётчик",1);add("График FPS",0);add("Keystrokes · WASD",0);
-        add("Время сессии",0);add("Прицел · Crosshair",5);add("Графика",4);
-        add("Bloom · Film Grain · Motion Blur",4,3);add("Discord RPC",4,1);
-        add("Ping",0);add("Ник игрока",2);add("Внешний вид",3);
-        for(auto& n:state["available"])add(n.get<string>(),4,2);
-        if(rowY==56)text(5,97,stars?"Отметьте модуль звездой":"Нет совпадений",23,muted);
-    }else if(center==1){
-        color("Акцент","tint");color("Фон меню и HUD","baseColor");
-        row("Стандартная тема");
-        if(button("Сбросить",619,rowY-66)){settings["tint"]="A9CBDD";settings["baseColor"]="0B0B0B";dirty=true;}
-    }else if(center==2){
-        row("Текущий медиасеанс",val(state,"track"),573);
-        if(button("Обновить",611,rowY-66,154))action="refresh";
-        if(button("Назад",0,rowY,243))action="previous";
-        if(button("Пуск / пауза",255,rowY,277))action="play";
-        if(button("Вперёд",544,rowY,243))action="next";
-        rowY+=55;
-    }else{
-        toggle("Уведомления","alerts","Подтверждения переключений в меню");
-        toggle("Запуск вместе с Roblox","startup","Ожидать игру при входе в Windows","startup");
-        toggle("Локальное автообновление","update","Только в доверенной папке исходников","update");
-    }
-}
-void Interface::crosshair(){
-    for(int i=0;i<2;i++){
-        const char* key=i?"dot":"cross";float x=193.f*i;
-        text(x,26,i?"Точка":"Прицел",23);
-        bool checked=on(settings,key);
-        if(hit(key,x+94,4,70,44)){settings[key]=!checked;dirty=true;}
-        box(x+95,10,61,32,checked?accent:edge,16);
-        dl->AddCircleFilled(at(x+111+(checked?29:0),26),13*k,white,32);
-    }
-    text(406,26,"Цвет",23);
-    ImVec4 c=I::ColorConvertU32ToFloat4(hex(val(settings,"aimColor")));
-    I::SetCursorScreenPos(at(480,4));I::SetNextItemWidth(290*k);
-    if(I::ColorEdit3("aim",&c.x,ImGuiColorEditFlags_DisplayHex|ImGuiColorEditFlags_NoLabel)){
-        char code[10];snprintf(code,sizeof(code),"%02X%02X%02X",(int)round(c.x*255),(int)round(c.y*255),(int)round(c.z*255));
-        settings["aimColor"]=code;dirty=true;
-    }
-    rowY=65;
-    const char* shapes[]={"Крест","Круг","Точка"};
-    for(int i=0;i<3;i++)if(button(shapes[i],266.f*i,rowY,257,46,settings["shape"]==i)){
-        settings["shape"]=i;dirty=true;
-    }
-    rowY+=66;box(0,rowY,790,178,card,11,edge);rowY+=14;
-    slider("Размер","length",1,24);slider("Толщина","stroke",1,6);slider("Отступ","gap",0,16);
 }
 void Interface::aim(ImVec2 c,float scale){
     float gap=num(settings,"gap")*scale,r=gap+num(settings,"length")*scale,w=num(settings,"stroke")*scale;
@@ -360,7 +171,7 @@ void Interface::widgets(bool preview){
     float opacity=num(settings,"opacity");
     k=preview?k*min(num(settings,"scale"),760/w):min({num(settings,"scale"),screen.x/w,screen.y/h});
     ImVec2 dim=sizeOf(w,h);
-    if(preview)origin={save.x+757*old-dim.x/2,save.y+203*old-dim.y/2};
+    if(preview)origin={save.x+757*old-dim.x/2,save.y+175*old-dim.y/2};
     else origin={clamp(num(settings,"x"),0.f,max(0.f,screen.x-dim.x)),clamp(num(settings,"y"),0.f,max(0.f,screen.y-dim.y))};
     int start=dl->VtxBuffer.Size;
     box(0,0,w,h,bg,compactMode?6:16,edit?accent:IM_COL32(68,68,68,255));
@@ -420,61 +231,6 @@ void Interface::keys(){
     }
     if(edit)drag("keystrokes",origin,dim,"keyX","keyY",*this);
 }
-void Interface::panel(){
-    const char* titles[]={"HUD","FPS","Player","Appearance","Module Manager","Crosshair","Центр"};
-    const char* subtitles[]={"Размещение и видимость","Частота кадров Roblox","Игровой никнейм","Цвет и размер HUD","Графика, статус Discord и локальные расширения","Редактор прицела","Поиск, избранное и настройки"};
-    auto screen=I::GetIO().DisplaySize;
-    k=min({1.f,screen.x/1280,screen.y/852});origin={(screen.x-1192*k)/2,(screen.y-760*k)/2};
-    I::GetIO().FontGlobalScale=k;
-    auto& style=I::GetStyle();
-    style.FramePadding=sizeOf(12,10);style.ScrollbarSize=8*k;style.GrabMinSize=17*k;
-    style.FrameRounding=9*k;style.GrabRounding=9*k;style.WindowPadding={0,0};
-    style.Colors[ImGuiCol_FrameBg]=I::ColorConvertU32ToFloat4(raised);
-    style.Colors[ImGuiCol_SliderGrab]=style.Colors[ImGuiCol_CheckMark]=I::ColorConvertU32ToFloat4(accent);
-    style.Colors[ImGuiCol_ScrollbarBg]={0,0,0,0};
-    box(0,0,1192,760,bg,16,IM_COL32(85,85,85,255));
-    text(39,53,"PrismStrap",42,white,true);
-    for(int i=0;i<7;i++){
-        int y=119+i*72;
-        I::PushID(i);
-        if(hit("page",24,y,279,65))page=i;
-        if(page==i||I::IsItemHovered())box(24,y,279,65,page==i?IM_COL32(32,32,32,255):card,13,edge);
-        icon(i,58,y+33,page==i?accent:white);text(98,y+33,titles[i],25,white,page==i,201);
-        I::PopID();
-    }
-    text(356,46,titles[page],49,white,true);
-    text(357,86,subtitles[page],24,muted);
-    if(hit("minimize",1058,26,50,48))action="hide";
-    line(1071,50,1095,50,white,2.6f);
-    if(hit("exit",1117,26,50,48))quit=true;
-    line(1131,40,1151,60,white,2.6f);line(1151,40,1131,60,white,2.6f);
-    string error=val(state,"error");
-    dl->AddCircleFilled(at(42,681),6.5f*k,error.empty()?IM_COL32(115,224,175,255):IM_COL32(255,198,66,255));
-    text(58,681,error.empty()?"Roblox активен":error,22,white,true,260);
-    text(35,710,error.empty()?to_string(state["fps"].get<int>())+" FPS  ·  DXGI":"FPS — Дать доступ",21,muted);
-    if(I::GetTime()<until)text(32,633,toast,18,accent,true,309);
-    float top=307;
-    if(page<=3){grid(357,126,800,155);widgets(true);}
-    else if(page==5){grid(357,122,800,112);aim(at(757,178),k);top=249;}
-    else{
-        const char* a[]={"Графика","Discord RPC","DLL-модули","Эффекты"};
-        const char* b[]={"Модули","Темы","Музыка","Система"};
-        if(page==4)tabs(a,module);else tabs(b,center);top=202;
-    }
-    ImVec2 save=origin;
-    I::SetCursorScreenPos(at(357,top));
-    I::PushID(100*page+(page==4?module:page==6?center:0));
-    I::BeginChild("rows",sizeOf(803,619-top),0,ImGuiWindowFlags_NoBackground);
-    dl=I::GetWindowDrawList();origin=I::GetWindowPos();origin.y-=I::GetScrollY();rowY=0;
-    if(page==4)modules();else if(page==5)crosshair();else if(page==6)hub();else options();
-    I::SetCursorScreenPos(at(0,rowY));I::Dummy({1,1});
-    I::EndChild();I::PopID();origin=save;dl=I::GetWindowDrawList();
-    box(357,641,120,48,raised,10,edge);text(369,665,"RightShift",22,white,true);
-    text(495,665,"Меню",22);
-    if(hit("hide",915,636,242,62))action="hide";
-    box(915,636,242,62,I::IsItemHovered()?edge:raised,12,edge);
-    icon(0,948,666,white);text(985,667,"Скрыть меню",24,white,true);
-}
 void Interface::draw(bool menu){
     ::regular=this->regular;::bold=this->bold;
     dirty=false;action.clear();
@@ -486,7 +242,7 @@ void Interface::draw(bool menu){
     accent=hex(val(settings,"tint"));bg=hex(val(settings,"baseColor"));
     auto c=I::ColorConvertU32ToFloat4(bg);card=I::ColorConvertFloat4ToU32({c.x*.88f+.04f,c.y*.88f+.04f,c.z*.88f+.04f,1});
     if(!menu)edit=false;
-    if(menu&&!wasMenu&&!val(state,"error").empty())page=1;
+    if(menu&&!wasMenu&&!val(state,"error").empty()){page=Hud;expanded.insert("fps");}
     wasMenu=menu;
     if(menu&&I::IsKeyPressed(ImGuiKey_Escape,false)){if(edit)edit=false;else action="hide";}
     if(menu&&!edit)panel();
@@ -499,4 +255,287 @@ void Interface::draw(bool menu){
         }
     }
     I::End();
+}
+
+namespace {
+void pill(float x,float y,bool on){
+    box(x,y,56,30,on?accent:IM_COL32(66,69,75,255),15);
+    dl->AddCircleFilled(at(x+(on?41:15),y+15),11*k,on?IM_COL32(18,28,34,255):white,24);
+}
+wstring lower(const string& t){
+    wstring w(t.size(),0);
+    w.resize(MultiByteToWideChar(CP_UTF8,0,t.data(),(int)t.size(),w.data(),(int)t.size()));
+    CharLowerBuffW(w.data(),(DWORD)w.size());return w;
+}
+void chevron(float x,float y,bool open){
+    float d=open?-4:4;
+    line(x-7,y-d,x,y+d,muted,2.5f);line(x,y+d,x+7,y-d,muted,2.5f);
+}
+}
+void Interface::cards(){
+    float bottom[2]={};
+    int count=0;
+    auto base=origin;
+    auto query=lower(search);
+    auto& fav=settings["favorites"];
+    auto& mods=settings["modules"];
+    auto tile=[&](string key,string title,string hint,int symbol,bool plugin=false){
+        auto star=find(fav.begin(),fav.end(),title);
+        if(stars&&star==fav.end())return;
+        if(!query.empty()&&lower(title+" "+hint).find(query)==wstring::npos)return;
+        int col=count++%2;
+        origin={base.x+col*412*k,base.y+bottom[col]*k};
+        I::PushID(key.c_str());
+        ImDrawListSplitter layers;layers.Split(dl,2);layers.SetCurrentChannel(dl,1);
+        auto pluginIt=find(mods.begin(),mods.end(),key);
+        bool enabled=plugin?pluginIt!=mods.end():on(key=="enabled"?state:settings,key.c_str());
+        bool click=hit("switch",0,0,394,96);
+        bool hover=I::IsItemHovered();
+        bool open=expanded.count(key)!=0;
+        if(I::IsItemClicked(ImGuiMouseButton_Right)){
+            if(open)expanded.erase(key);else expanded.insert(key);
+            open=!open;
+        }
+        if(click){
+            if(plugin){
+                if(enabled)mods.erase(pluginIt);else mods.push_back(key);
+                dirty=true;
+            }else if(key=="enabled")action="hud";
+            else if(key=="discord"&&!enabled&&val(settings,"discordId").size()<17){
+                expanded.insert(key);open=true;notify("Введите Application ID");
+            }else{settings[key]=!enabled;dirty=true;}
+        }
+        if(click&&on(settings,"alerts")&&key!="discord")notify(title+(enabled?" · выкл.":" · вкл."));
+        if(hover)I::SetMouseCursor(ImGuiMouseCursor_Hand);
+        icon(symbol,32,34,enabled?accent:muted);
+        text(60,33,title,29,white,true,236);
+        text(22,70,hint,22,muted,false,352);
+        chevron(300,33,open);pill(323,18,enabled);
+        float y=96;
+        if(open){
+            line(18,y,376,y,edge,1);y+=10;
+            auto slider=[&](string label,const char* name,float lo,float hi){
+                float v=num(settings,name);
+                hit(name,12,y+27,370,36);
+                if(I::IsItemActive()){
+                    float t=clamp((I::GetIO().MousePos.x-at(22,0).x)/(350*k),0.f,1.f);
+                    float next=round((lo+t*(hi-lo))*100)/100;
+                    if(next!=v){settings[name]=v=next;dirty=true;}
+                }
+                char value[24];snprintf(value,sizeof(value),"%.2f",v);
+                text(20,y+14,label,23);text(373-width(value,22,true),y+14,value,22,accent,true);
+                float right=350*(v-lo)/(hi-lo);
+                box(22,y+43,350,5,edge,2);box(22,y+43,right,5,accent,2);
+                dl->AddCircleFilled(at(22+right,y+45),8*k,white,20);y+=66;
+            };
+            auto option=[&](string label,const char* name){
+                bool value=on(settings,name);
+                if(hit(name,15,y,360,48)){settings[name]=!value;dirty=true;}
+                text(20,y+24,label,23);pill(317,y+9,value);y+=48;
+            };
+            auto full=[&](string label){bool clicked=button(label,18,y+3,358,44);y+=52;return clicked;};
+            auto note=[&](string msg){text(19,y+18,msg,21,muted,false,356);y+=38;};
+            if(plugin){
+                note("Встроенный модуль");
+                if(full("Проверить SHA-256"))action="verify";
+            }else if(key=="enabled"){
+                slider("Масштаб виджета","scale",.7f,2);
+                slider("Непрозрачность","opacity",.2f,1);
+                option("Компактный вид","compact");
+                if(full("Переместить виджеты"))edit=true;
+                if(full("Сбросить позицию HUD")){settings["x"]=24;settings["y"]=24;dirty=true;}
+            }else if(key=="fps"){
+                option("Подпись FPS","unit");
+                note(val(state,"error").empty()?"Windows ETW":val(state,"error"));
+                if(full("Дать доступ к ETW")){
+                    if(enabled&&on(state,"enabled"))action="admin";else notify("Включите HUD и FPS");
+                }
+            }else if(key=="player"||key=="discord"){
+                bool rpc=key=="discord";
+                const char* name=rpc?"discordId":"nick";
+                string value=val(settings,name);
+                note(rpc?"Application ID":"Пустое поле — автоопределение");
+                if(input(name,value,rpc?20:24,18,y,358,rpc&&enabled?ImGuiInputTextFlags_ReadOnly:0)){
+                    if(!rpc||value.find_first_not_of("0123456789")==string::npos){settings[name]=value;dirty=true;}
+                }
+                y+=55;
+                if(!rpc&&full("Обновить ник"))action="name";
+                if(rpc)note(enabled?"Для ввода отключите RPC":"Без токена Discord");
+            }else if(key=="keys"){
+                slider("Размер клавиш","keyScale",.65f,1.6f);
+                if(full("Переместить виджеты"))edit=true;
+                if(full("Сбросить позицию")){settings["keyX"]=24;settings["keyY"]=112;dirty=true;}
+            }else if(key=="cross"){
+                aim(at(197,y+46),k);y+=94;
+                const char* labels[]={"Крест","Круг","Точка"};
+                for(int i=0;i<3;i++)if(button(labels[i],18+122*i,y,114,42,settings["shape"]==i)){
+                    settings["shape"]=i;dirty=true;
+                }
+                y+=49;option("Точка в центре","dot");
+                ImVec4 c=I::ColorConvertU32ToFloat4(hex(val(settings,"aimColor")));
+                I::SetCursorScreenPos(at(18,y));I::SetNextItemWidth(358*k);
+                if(I::ColorEdit3("aim",&c.x,ImGuiColorEditFlags_DisplayHex|ImGuiColorEditFlags_NoLabel)){
+                    char code[10];snprintf(code,sizeof(code),"%02X%02X%02X",(int)round(c.x*255),(int)round(c.y*255),(int)round(c.z*255));
+                    settings["aimColor"]=code;dirty=true;
+                }
+                y+=54;
+                slider("Размер","length",1,24);slider("Толщина","stroke",1,6);slider("Отступ","gap",0,16);
+            }else if(key=="graphics"){
+                const char* labels[]={"Естественный","Кино","Чёткость","Без эффектов"};
+                const double profiles[][5]={{1.04,1.10,1.06,.1,.28},{1.09,1.18,.88,.34,.14},{1.01,1.12,1,0,.64},{1,1,1,0,0}};
+                const char* names[]={"gamma","contrast","saturation","warmth","sharpness"};
+                for(int i=0;i<4;i++){
+                    bool selected=true;
+                    for(int j=0;j<5;j++)selected&=abs(num(settings,names[j])-profiles[i][j])<.001;
+                    if(button(labels[i],18+182*(i%2),y+48*(i/2),176,42,selected)){
+                        for(int j=0;j<5;j++)settings[names[j]]=profiles[i][j];
+                        if(i==3)for(auto name:{"bloom","grain","blur"})settings[name]=0;
+                        dirty=true;
+                    }
+                }
+                y+=102;
+                slider("Гамма","gamma",.7f,1.5f);slider("Контраст","contrast",.7f,1.35f);
+                slider("Насыщенность","saturation",0,1.5f);slider("Теплота","warmth",-1,1);
+                slider("Резкость","sharpness",0,1);
+            }else if(key=="effects"){
+                note("Требуется цветокоррекция");
+                slider("Bloom","bloom",0,1);slider("Film Grain","grain",0,1);slider("Motion Blur","blur",0,1);
+            }else if(key=="ping")note("ICMP до www.roblox.com");
+            else if(key=="graph")note("История последних 80 замеров");
+            else if(key=="session")note("Время с начала сеанса Roblox");
+            if(full(star==fav.end()?"В избранное":"Убрать из избранного")){
+                if(star==fav.end())fav.push_back(title);else fav.erase(star);
+                dirty=true;
+            }
+            y+=10;
+        }
+        layers.SetCurrentChannel(dl,0);
+        box(0,0,394,y,hover?raised:card,15,open?accent:edge);
+        layers.Merge(dl);I::PopID();bottom[col]+=y+16;
+    };
+    if(page==Hud){
+        tile("enabled","HUD","Размер и положение виджета",0);
+        tile("fps","FPS",val(state,"error").empty()?"Частота кадров":val(state,"error"),1);
+        tile("player","Player",val(state,"nick").empty()?"Игровой ник":val(state,"nick"),2);
+        tile("ping","Ping","Отклик сайта Roblox",7);
+        tile("graph","График FPS","История кадров",1);
+        tile("session","Время сессии",val(state,"session"),8);
+    }else if(page==Visual){
+        tile("graphics","Цветокоррекция",val(state,"filterError").empty()?"Профили и цвет":val(state,"filterError"),3);
+        tile("cross","Прицел","Форма, цвет и размер",5);
+        tile("effects","Эффекты","Bloom, Film Grain, Motion Blur",1);
+    }else{
+        tile("keys","Keystrokes","WASD, мышь и CPS",0);
+        tile("discord","Discord RPC",val(state,"status"),4);
+        for(auto& n:state["available"]){
+            string name=n.get<string>();tile(name,name,"Встроенный модуль",4,true);
+        }
+    }
+    origin=base;rowY=max(bottom[0],bottom[1]);
+    if(!count)text(15,48,stars?"Нет избранных функций в разделе":"Нет совпадений",26,muted);
+}
+void Interface::preferences(){
+    float scale=num(settings,"menuScale");
+    row("Масштаб меню","Размер игровых виджетов не меняется",385);
+    auto setScale=[&](float v){settings["menuScale"]=clamp(v,.5f,1.5f);dirty=true;};
+    if(button("−",431,12,52))setScale(scale-.05f);
+    text(500,35,to_string((int)round(scale*100))+" %",25,accent,true);
+    if(button("+",586,12,52))setScale(scale+.05f);
+    if(button("Сброс",653,12,116))setScale(2.f/3);
+    color("Акцент","tint");color("Фон меню и HUD","baseColor");
+    row("Стандартная тема");
+    if(button("Сбросить",619,rowY-66)){settings["tint"]="A9CBDD";settings["baseColor"]="0B0B0B";dirty=true;}
+    toggle("Уведомления","alerts","Подтверждения переключений");
+    toggle("Автозагрузка","startup","Ожидать Roblox при входе в Windows","startup");
+    toggle("Локальная пересборка","update","Для доверенной папки с исходниками","update");
+}
+void Interface::music(){
+    box(0,0,800,400,card,18,edge);
+    for(int i=-18;i<=18;i++){
+        float height=8+abs(cos(i*.62f))*64*(1-abs(i)/19.f);
+        box(396+16*i,107-height/2,7,height,accent,4);
+    }
+    string track=val(state,"track");
+    if(track.empty())track="Поиск активного плеера…";
+    float sz=min(31.f,31*736/max(1.f,width(track,31,true)));
+    text(400-width(track,sz,true)/2,197,track,sz,white,true);
+    if(button("Назад",95,278,167,60))action="previous";
+    if(button("Пуск / пауза",280,278,240,60,true))action="play";
+    if(button("Вперёд",538,278,167,60))action="next";
+    rowY=418;row("Медиасеанс Windows","Управление активным плеером");
+    if(button("Обновить",611,rowY-66,154))action="refresh";
+}
+void Interface::panel(){
+    const char* titles[]={"HUD","Visual","Utils","Music Player","Настройки"};
+    auto screen=I::GetIO().DisplaySize;
+    float fit=min(screen.x/1280,screen.y/852);
+    k=min(fit,min(1.f,fit)*num(settings,"menuScale"));
+    origin={(screen.x-1192*k)/2,(screen.y-760*k)/2};
+    auto& style=I::GetStyle();
+    I::GetIO().FontGlobalScale=k;
+    style.FramePadding=sizeOf(12,10);style.ScrollbarSize=8*k;
+    style.FrameRounding=9*k;style.WindowPadding={0,0};
+    style.Colors[ImGuiCol_FrameBg]=I::ColorConvertU32ToFloat4(raised);
+    style.Colors[ImGuiCol_ScrollbarBg]={0,0,0,0};
+    box(0,0,1192,760,bg,22,IM_COL32(77,80,85,255));
+    line(315,0,315,760,edge,1);line(0,104,1192,104,edge,1);
+    dl->AddImage(logo,at(28,38),at(78,67));
+    text(91,52,"PrismStrap",39,white,true);
+    auto select=[&](int target){
+        page=target;stars=false;search[0]=0;
+        if(page==Music)action="refresh";
+    };
+    auto nav=[&](int target,float y,int symbol,bool nested=false){
+        float x=nested?51:20;
+        bool managerRow=target==-1;
+        string label=managerRow?"Module Manager":titles[target];
+        bool selected=managerRow?(!manager&&(page==Visual||page==Utils)):page==target;
+        if(hit(label.c_str(),x,y,295-x,65)){
+            if(managerRow){manager=!manager;if(manager&&page!=Visual&&page!=Utils)select(Visual);}
+            else select(target);
+        }
+        if(selected||I::IsItemHovered())box(x,y,295-x,65,selected?raised:card,13);
+        icon(symbol,x+30,y+32,selected?accent:muted);
+        text(x+56,y+32,label,managerRow?24:27,selected?accent:white,selected);
+        if(managerRow)chevron(271,y+32,manager);
+    };
+    nav(Hud,135,0);nav(-1,205,4);
+    slide=clamp(slide+(manager?1:-1)*I::GetIO().DeltaTime*7,0.f,1.f);
+    float extra=140*slide;
+    if(extra>0){
+        I::PushClipRect(at(20,274),at(300,274+extra),true);
+        line(43,281,43,401,edge);
+        nav(Visual,275,3,true);nav(Utils,345,9,true);
+        I::PopClipRect();
+    }
+    nav(Music,275+extra,8);nav(Settings,345+extra,9);
+    text(35,656,"PrismStrap  2.1.0",22,muted);
+    dl->AddCircleFilled(at(43,707),7*k,IM_COL32(111,227,187,255));
+    text(65,707,"Roblox активен",25,white,true);
+    text(350,52,titles[page],42,white,true);
+    bool catalog=page<=Utils;
+    if(catalog){
+        string query=search;
+        if(input("search",query,32,621,30,225))strcpy_s(search,query.c_str());
+        if(query.empty()&&!I::IsItemActive())text(636,52,"Поиск",23,muted);
+        if(button("Избранное",860,29,157,46,stars))stars=!stars;
+    }
+    if(hit("minimize",1042,24,58,56))action="hide";
+    line(1057,52,1083,52,white,3);
+    if(hit("exit",1110,24,58,56))quit=true;
+    line(1129,42,1149,62,white,3);line(1149,42,1129,62,white,3);
+    float top=136;
+    if(page==Hud){grid(350,122,806,106);widgets(true);top=248;}
+    auto save=origin;
+    I::SetCursorScreenPos(at(350,top));
+    I::PushID(page);
+    I::BeginChild("rows",sizeOf(824,661-top),0,ImGuiWindowFlags_NoBackground);
+    dl=I::GetWindowDrawList();origin=I::GetWindowPos();origin.y-=I::GetScrollY();rowY=0;
+    if(catalog)cards();else if(page==Music)music();else preferences();
+    I::SetCursorScreenPos(at(0,rowY));I::Dummy({1,1});
+    I::EndChild();I::PopID();origin=save;dl=I::GetWindowDrawList();
+    line(315,674,1192,674,edge,1);
+    if(I::GetTime()<until)text(350,715,toast,23,accent,true,570);
+    else text(350,715,catalog?"ЛКМ  ·  Вкл / выкл      ПКМ  ·  Настройки":"Right Shift  ·  Меню",23,muted);
+    if(button("Скрыть меню",943,690,213,50))action="hide";
 }
