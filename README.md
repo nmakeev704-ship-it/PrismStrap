@@ -17,9 +17,9 @@
 
 | Страница | Возможности |
 | --- | --- |
-| HUD | Виджет, FPS и доступ к ETW, ник игрока, Ping, график FPS, время сессии |
+| HUD | Виджет, FPS и доступ к ETW, Keystrokes, ник игрока, Ping, график FPS, время сессии |
 | Module Manager → Visual | Цветокоррекция, прицел и эффекты |
-| Module Manager → Utils | Keystrokes, Discord RPC и встроенные модули |
+| Module Manager → Utils | Discord RPC и встроенные модули |
 | Music Player | Название трека и управление плеером Windows |
 | Настройки | Масштаб меню, тема, уведомления, автозагрузка и локальная пересборка |
 

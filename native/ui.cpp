@@ -52,6 +52,10 @@ void icon(int id,float x,float y,ImU32 c){
     case 4:for(int a:{-10,2})for(int b:{-10,2})dl->AddRect(at(x+a,y+b),at(x+a+8,y+b+8),c,2*k,0,2*k);break;
     case 5:circle(0,0,10);for(int a:{-1,1}){l(0,a*6,0,a*14);l(a*6,0,a*14,0);}break;
     case 6:circle(-3,-3,7);l(2,2,11,11);break;
+    case 11:
+        dl->AddRect(at(x-14,y-10),at(x+14,y+10),c,3*k,0,2*k);
+        for(int r:{-5,0})for(int a:{-9,-3,3,9})l(a-1,r,a+1,r);
+        l(-7,5,7,5);break;
     case 10:circle(0,0,12);l(0,-7,0,0);l(0,0,6,3);break;
     case 8:l(-6,7,-6,-8);l(-6,-8,10,-11);l(10,-11,10,4);
         dl->AddCircleFilled(at(x-10,y+8),5*k,c);dl->AddCircleFilled(at(x+6,y+5),5*k,c);break;
@@ -290,7 +294,8 @@ void Interface::cards(){
         ImDrawListSplitter layers;layers.Split(dl,2);layers.SetCurrentChannel(dl,1);
         auto pluginIt=find(mods.begin(),mods.end(),key);
         bool enabled=plugin?pluginIt!=mods.end():on(key=="enabled"?state:settings,key.c_str());
-        bool click=hit("switch",0,0,394,96);
+        const float header=page==Hud?90.f:96.f;
+        bool click=hit("switch",0,0,394,header);
         bool hover=I::IsItemHovered();
         bool open=expanded.count(key)!=0;
         if(I::IsItemClicked(ImGuiMouseButton_Right)){
@@ -310,9 +315,9 @@ void Interface::cards(){
         if(hover)I::SetMouseCursor(ImGuiMouseCursor_Hand);
         icon(symbol,32,34,enabled?accent:muted);
         text(60,33,title,29,white,true,236);
-        text(22,70,hint,22,muted,false,352);
+        text(22,page==Hud?65:70,hint,22,muted,false,352);
         chevron(300,33,open);pill(323,18,enabled);
-        float y=96;
+        float y=header;
         if(open){
             line(18,y,376,y,edge,1);y+=10;
             auto slider=[&](string label,const char* name,float lo,float hi){
@@ -412,11 +417,12 @@ void Interface::cards(){
         }
         layers.SetCurrentChannel(dl,0);
         box(0,0,394,y,hover?raised:card,15,open?accent:edge);
-        layers.Merge(dl);I::PopID();bottom[col]+=y+16;
+        layers.Merge(dl);I::PopID();bottom[col]+=y+(page==Hud?12:16);
     };
     if(page==Hud){
         tile("enabled","HUD","Размер и положение виджета",0);
         tile("fps","FPS",val(state,"error").empty()?"Частота кадров":val(state,"error"),1);
+        tile("keys","Keystrokes","WASD, мышь и CPS",11);
         tile("player","Player",val(state,"nick").empty()?"Игровой ник":val(state,"nick"),2);
         tile("ping","Ping","Отклик сайта Roblox",7);
         tile("graph","График FPS","История кадров",1);
@@ -426,7 +432,6 @@ void Interface::cards(){
         tile("cross","Прицел","Форма, цвет и размер",5);
         tile("effects","Эффекты","Bloom, Film Grain, Motion Blur",1);
     }else{
-        tile("keys","Keystrokes","WASD, мышь и CPS",0);
         tile("discord","Discord RPC",val(state,"status"),4);
         for(auto& n:state["available"]){
             string name=n.get<string>();tile(name,name,"Встроенный модуль",4,true);
@@ -510,7 +515,7 @@ void Interface::panel(){
         I::PopClipRect();
     }
     nav(Music,275+extra,8);nav(Settings,345+extra,9);
-    text(35,656,"PrismStrap  2.1.0",22,muted);
+    text(35,656,"PrismStrap  2.1.1",22,muted);
     dl->AddCircleFilled(at(43,707),7*k,IM_COL32(111,227,187,255));
     text(65,707,"Roblox активен",25,white,true);
     text(350,52,titles[page],42,white,true);
