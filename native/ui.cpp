@@ -261,7 +261,7 @@ void Interface::draw(bool menu){
         const float strength=num(settings,"shade");
         // Interpolate opacity across a small mesh rather than capturing the game.
         constexpr int cols=32,rows=20;
-        auto shade=[strength](int x,int y){
+        auto shade=[=](int x,int y){
             float u=2.f*x/cols-1,v=2.f*y/rows-1;
             float t=clamp((u*u+v*v-.18f)/1.82f,0.f,1.f);
             return IM_COL32(0,0,0,int(255*strength*t*t*(3-2*t)));
