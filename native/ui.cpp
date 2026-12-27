@@ -52,6 +52,7 @@ void icon(int id,float x,float y,ImU32 c){
     case 4:for(int a:{-10,2})for(int b:{-10,2})dl->AddRect(at(x+a,y+b),at(x+a+8,y+b+8),c,2*k,0,2*k);break;
     case 5:circle(0,0,10);for(int a:{-1,1}){l(0,a*6,0,a*14);l(a*6,0,a*14,0);}break;
     case 6:circle(-3,-3,7);l(2,2,11,11);break;
+    case 10:circle(0,0,12);l(0,-7,0,0);l(0,0,6,3);break;
     case 8:l(-6,7,-6,-8);l(-6,-8,10,-11);l(10,-11,10,4);
         dl->AddCircleFilled(at(x-10,y+8),5*k,c);dl->AddCircleFilled(at(x+6,y+5),5*k,c);break;
     case 9:for(int i=-1;i<=1;i++){l(-12,i*9,12,i*9);dl->AddCircleFilled(at(x+(i?5:-5),y+i*9),4*k,c);}break;
@@ -242,7 +243,7 @@ void Interface::draw(bool menu){
     accent=hex(val(settings,"tint"));bg=hex(val(settings,"baseColor"));
     auto c=I::ColorConvertU32ToFloat4(bg);card=I::ColorConvertFloat4ToU32({c.x*.88f+.04f,c.y*.88f+.04f,c.z*.88f+.04f,1});
     if(!menu)edit=false;
-    if(menu&&!wasMenu&&!val(state,"error").empty()){page=Hud;expanded.insert("fps");}
+    if(menu&&!wasMenu&&!val(state,"error").empty()){page=Hud;expanded.insert("fps");stars=false;search[0]=0;}
     wasMenu=menu;
     if(menu&&I::IsKeyPressed(ImGuiKey_Escape,false)){if(edit)edit=false;else action="hide";}
     if(menu&&!edit)panel();
@@ -316,7 +317,7 @@ void Interface::cards(){
             line(18,y,376,y,edge,1);y+=10;
             auto slider=[&](string label,const char* name,float lo,float hi){
                 float v=num(settings,name);
-                hit(name,12,y+27,370,36);
+                hit(name,12,y+21,370,27);
                 if(I::IsItemActive()){
                     float t=clamp((I::GetIO().MousePos.x-at(22,0).x)/(350*k),0.f,1.f);
                     float next=round((lo+t*(hi-lo))*100)/100;
@@ -325,8 +326,8 @@ void Interface::cards(){
                 char value[24];snprintf(value,sizeof(value),"%.2f",v);
                 text(20,y+14,label,23);text(373-width(value,22,true),y+14,value,22,accent,true);
                 float right=350*(v-lo)/(hi-lo);
-                box(22,y+43,350,5,edge,2);box(22,y+43,right,5,accent,2);
-                dl->AddCircleFilled(at(22+right,y+45),8*k,white,20);y+=66;
+                box(22,y+32,350,5,edge,2);box(22,y+32,right,5,accent,2);
+                dl->AddCircleFilled(at(22+right,y+34),7*k,white,20);y+=48;
             };
             auto option=[&](string label,const char* name){
                 bool value=on(settings,name);
@@ -366,19 +367,19 @@ void Interface::cards(){
                 if(full("Переместить виджеты"))edit=true;
                 if(full("Сбросить позицию")){settings["keyX"]=24;settings["keyY"]=112;dirty=true;}
             }else if(key=="cross"){
-                aim(at(197,y+46),k);y+=94;
+                aim(at(197,y+30),k*.8f);y+=65;
                 const char* labels[]={"Крест","Круг","Точка"};
                 for(int i=0;i<3;i++)if(button(labels[i],18+122*i,y,114,42,settings["shape"]==i)){
                     settings["shape"]=i;dirty=true;
                 }
-                y+=49;option("Точка в центре","dot");
+                y+=43;option("Точка в центре","dot");
                 ImVec4 c=I::ColorConvertU32ToFloat4(hex(val(settings,"aimColor")));
                 I::SetCursorScreenPos(at(18,y));I::SetNextItemWidth(358*k);
                 if(I::ColorEdit3("aim",&c.x,ImGuiColorEditFlags_DisplayHex|ImGuiColorEditFlags_NoLabel)){
                     char code[10];snprintf(code,sizeof(code),"%02X%02X%02X",(int)round(c.x*255),(int)round(c.y*255),(int)round(c.z*255));
                     settings["aimColor"]=code;dirty=true;
                 }
-                y+=54;
+                y+=49;
                 slider("Размер","length",1,24);slider("Толщина","stroke",1,6);slider("Отступ","gap",0,16);
             }else if(key=="graphics"){
                 const char* labels[]={"Естественный","Кино","Чёткость","Без эффектов"};
@@ -419,7 +420,7 @@ void Interface::cards(){
         tile("player","Player",val(state,"nick").empty()?"Игровой ник":val(state,"nick"),2);
         tile("ping","Ping","Отклик сайта Roblox",7);
         tile("graph","График FPS","История кадров",1);
-        tile("session","Время сессии",val(state,"session"),8);
+        tile("session","Время сессии",val(state,"session"),10);
     }else if(page==Visual){
         tile("graphics","Цветокоррекция",val(state,"filterError").empty()?"Профили и цвет":val(state,"filterError"),3);
         tile("cross","Прицел","Форма, цвет и размер",5);
@@ -438,7 +439,7 @@ void Interface::preferences(){
     float scale=num(settings,"menuScale");
     row("Масштаб меню","Размер игровых виджетов не меняется",385);
     auto setScale=[&](float v){settings["menuScale"]=clamp(v,.5f,1.5f);dirty=true;};
-    if(button("−",431,12,52))setScale(scale-.05f);
+    if(button("-",431,12,52))setScale(scale-.05f);
     text(500,35,to_string((int)round(scale*100))+" %",25,accent,true);
     if(button("+",586,12,52))setScale(scale+.05f);
     if(button("Сброс",653,12,116))setScale(2.f/3);
@@ -524,7 +525,7 @@ void Interface::panel(){
     line(1057,52,1083,52,white,3);
     if(hit("exit",1110,24,58,56))quit=true;
     line(1129,42,1149,62,white,3);line(1149,42,1129,62,white,3);
-    float top=136;
+    float top=page==Settings?116:136;
     if(page==Hud){grid(350,122,806,106);widgets(true);top=248;}
     auto save=origin;
     I::SetCursorScreenPos(at(350,top));

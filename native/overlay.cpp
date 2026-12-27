@@ -97,8 +97,17 @@ class Overlay {
         }
         SetWindowLong(h,GWL_EXSTYLE,ex);
     }
-    void render(bool menu,const wchar_t* png=nullptr){
-        ImGui_ImplDX11_NewFrame();ImGui_ImplWin32_NewFrame();ImGui::NewFrame();
+    void render(bool menu,const wchar_t* png=nullptr,int testButton=-1,bool down=false){
+
+        ImGui_ImplDX11_NewFrame();ImGui_ImplWin32_NewFrame();
+        if(testButton>=0){
+            // Only feed the test ImGui context. No system cursor movement.
+            auto& io=ImGui::GetIO();
+            io.ClearEventsQueue();
+            io.AddMousePosEvent(560,300);
+            io.AddMouseButtonEvent(testButton,down);
+        }
+        ImGui::NewFrame();
         ui.draw(menu);ImGui::Render();
         const float clear[4]{};
         context->OMSetRenderTargets(1,target.GetAddressOf(),nullptr);
@@ -152,6 +161,18 @@ public:
         ui.receive(data);resize(1280,800);
         ui.state["nick"]="PrismPlayer";ui.state["fps"]=144;ui.state["latency"]=32;
         bool screenshots=GetEnvironmentVariableW(L"PRISM_TEST_PREVIEWS",nullptr,0)>0;
+        inputMode(true);
+        ui.page=Interface::Visual;
+        render(true);
+        render(true,nullptr,1,true);
+        render(true,nullptr,1,false);
+        if(!ui.expanded.count("graphics")||ui.dirty)throw std::runtime_error("Right click failed");
+        bool previous=ui.settings.at("graphics").get<bool>();
+        render(true,nullptr,0,true);
+        render(true,nullptr,0,false);
+        if(!ui.dirty||ui.settings.at("graphics")==previous)throw std::runtime_error("Left click failed");
+        ui.settings["graphics"]=previous;
+        ui.expanded.clear();ui.toast.clear();ui.until=0;
         for(int i=0;i<6;i++){
             ui.page=i==5?Interface::Visual:i;
             ui.manager=ui.page==Interface::Visual||ui.page==Interface::Utils;

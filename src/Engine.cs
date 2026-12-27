@@ -356,7 +356,7 @@ partial class Engine {
                 e.s.menuScale=.85;e.s.nick="Тест";e.s.keyX=181;e.s.keyScale=.85;
                 e.Apply(e.json.Serialize(new Change{settings=e.s,action="verify"}));
                 if(e.s.menuScale!=.85||e.Nick!="Тест"||e.s.keyX!=181||e.s.keyScale!=.85||!e.notice.StartsWith("SHA-256"))return 9;
-                e.notice="";
+                e.notice="";e.s.menuScale=2.0/3.0;
                 var frame=Renderer();IntPtr window;
                 return frame(IntPtr.Zero,2,e.Snapshot(),out window)==IntPtr.Zero?0:8;
             }
