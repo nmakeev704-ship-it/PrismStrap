@@ -184,6 +184,7 @@ public:
             render(true,screenshots?png.c_str():nullptr);
             if(ImGui::GetDrawData()->TotalVtxCount<100)throw std::runtime_error("Empty menu");
         }
+        ui.settings["vignette"]=true;ui.settings["bars"]=true;
         ui.settings["keys"]=true;ui.settings["cross"]=true;render(false);
         // Probe from a different thread, without moving the real pointer.
         HWND below=CreateWindowEx(WS_EX_TOPMOST|WS_EX_NOACTIVATE,L"STATIC",L"Input test",

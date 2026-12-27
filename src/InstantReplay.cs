@@ -11,7 +11,7 @@ using Windows.Graphics.DirectX;
 
 // Only the capture worker touches the D3D context. Save takes a snapshot of
 // immutable compressed frames, so disk writes never hold the capture lock.
-internal sealed class InstantReplay : IDisposable {
+internal sealed partial class InstantReplay : IDisposable {
     internal static string Folder {
         get {
             string path=Environment.GetFolderPath(Environment.SpecialFolder.MyVideos,Environment.SpecialFolderOption.DoNotVerify);
@@ -26,6 +26,7 @@ internal sealed class InstantReplay : IDisposable {
     int bytes,width,height,seconds=30,generation,owner;
     IntPtr target;
     bool active;
+    volatile bool ecoCapture;
     Thread capture,writer;
     string notice="",error="";
 
@@ -51,7 +52,8 @@ internal sealed class InstantReplay : IDisposable {
             bytes-=frames.Dequeue().Jpeg.Length;
         }
     }
-    internal void Update(IntPtr window,int pid,bool foreground,int duration){
+    internal void Update(IntPtr window,int pid,bool foreground,int duration,bool eco=false){
+        ecoCapture=eco;
         lock(gate){
             if(window==IntPtr.Zero)pid=0;
             bool changed=target!=window||owner!=pid;
@@ -128,7 +130,7 @@ internal sealed class InstantReplay : IDisposable {
                         }
                         long now=Stopwatch.GetTimestamp();
                         if(now<next)continue;
-                        long step=Stopwatch.Frequency/ReplayMovie.Fps;
+                        long step=Stopwatch.Frequency/(ecoCapture?12:ReplayMovie.Fps);
                         next=now-next>=step?now+step:next+step;
                         using(var surface=frame.Surface){
                             device.ReadPixels(surface,delegate(IntPtr data,int pitch){
@@ -205,5 +207,6 @@ internal sealed class InstantReplay : IDisposable {
         Update(IntPtr.Zero,0,false,seconds);
         if(capture!=null)capture.Join(1500);
         if(writer!=null)writer.Join();
+        if(shot!=null)shot.Join();
     }
 }

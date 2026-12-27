@@ -257,6 +257,26 @@ void Interface::draw(bool menu){
     if(menu&&!wasMenu&&!val(state,"error").empty()){page=Hud;expanded.insert("fps");stars=false;search[0]=0;}
     wasMenu=menu;
     if(menu&&I::IsKeyPressed(ImGuiKey_Escape,false)){if(edit)edit=false;else action="hide";}
+    if(!menu&&on(settings,"vignette")){
+        const float strength=num(settings,"shade");
+        // Interpolate opacity across a small mesh rather than capturing the game.
+        constexpr int cols=32,rows=20;
+        auto shade=[strength](int x,int y){
+            float u=2.f*x/cols-1,v=2.f*y/rows-1;
+            float t=clamp((u*u+v*v-.18f)/1.82f,0.f,1.f);
+            return IM_COL32(0,0,0,int(255*strength*t*t*(3-2*t)));
+        };
+        for(int y=0;y<rows;y++)for(int x=0;x<cols;x++){
+            dl->AddRectFilledMultiColor({screen.x*x/cols,screen.y*y/rows},
+                {screen.x*(x+1)/cols,screen.y*(y+1)/rows},
+                shade(x,y),shade(x+1,y),shade(x+1,y+1),shade(x,y+1));
+        }
+    }
+    if(!menu&&on(settings,"bars")){
+        float height=round(screen.y*num(settings,"barHeight"));
+        dl->AddRectFilled({0,0},{screen.x,height},IM_COL32_BLACK);
+        dl->AddRectFilled({0,screen.y-height},screen,IM_COL32_BLACK);
+    }
     if(menu&&!edit)panel();
     else if(edit||on(state,"enabled")){
         if(on(settings,"cross")&&!edit)aim({screen.x/2,screen.y/2},1);
@@ -405,6 +425,20 @@ void Interface::cards(){
                 if(input("nick",value,24,18,y,358)){settings["nick"]=value;dirty=true;}
                 y+=55;
                 if(full("Обновить ник"))action="name";
+            }else if(key=="vignette"){
+                slider("Затемнение краёв","shade",0,1);
+                note("Работает без цветокоррекции");
+            }else if(key=="bars"){
+                slider("Доля высоты экрана","barHeight",.02f,.25f);
+                note("Сверху и снизу · HUD поверх");
+            }else if(key=="quickShot"){
+                note("F4 · снимок окна Roblox");
+                note("PNG без оверлея и фильтров");
+                if(full("Открыть папку"))action="shotFolder";
+            }else if(key=="eco"){
+                option("Захват повтора · 12 FPS","ecoCapture");
+                option("Пауза Bloom и Motion Blur","ecoEffects");
+                note("Настройки эффектов сохранятся");
             }else if(key=="replay"){
                 note("Буфер · последние секунды");
                 for(int i=0;i<3;i++){
@@ -414,7 +448,7 @@ void Interface::cards(){
                     }
                 }
                 y+=50;
-                note("До 720p · 24 FPS · без звука");
+                note(on(settings,"eco")&&on(settings,"ecoCapture")?"Захват 12 FPS · файл 24 FPS":"До 720p · 24 FPS · без звука");
                 if(full("Сохранить повтор  ·  F8")){
                     if(enabled)action="saveReplay";else notify("Включите Instant Replay");
                 }
@@ -456,7 +490,7 @@ void Interface::cards(){
                 slider("Насыщенность","saturation",0,1.5f);slider("Теплота","warmth",-1,1);
                 slider("Резкость","sharpness",0,1);
             }else if(key=="effects"){
-                note("Требуется цветокоррекция");
+                note(on(settings,"eco")&&on(settings,"ecoEffects")?"Eco · Bloom и Blur на паузе":"Требуется цветокоррекция");
                 slider("Bloom","bloom",0,1);slider("Film Grain","grain",0,1);slider("Motion Blur","blur",0,1);
             }else if(key=="ping")note("ICMP до www.roblox.com");
             else if(key=="graph")note("История последних 80 замеров");
@@ -483,11 +517,15 @@ void Interface::cards(){
         tile("graphics","Цветокоррекция",val(state,"filterError").empty()?"Профили и цвет":val(state,"filterError"),3);
         tile("cross","Прицел","Форма, цвет и размер",5);
         tile("effects","Эффекты","Bloom, Film Grain, Motion Blur",1);
+        tile("vignette","Vignette","Затемнение краёв",5);
+        tile("bars","Cinematic Bars","Кинополосы",0);
     }else{
         tile("replay","Instant Replay",val(state,"replayStatus"),12);
         tile("clipExport","Clip Export","AVI → MP4 · "+to_string(settings.at("bitrate").get<int>())+" Мбит/с",12);
         tile("streamer","Streamer Mode","Приватность HUD и Discord",2);
         tile("stopwatch","Stopwatch",val(state,"watch")+"  ·  F6 / F7",10);
+        tile("quickShot","Quick Screenshot","F4 · снимок в PNG",1);
+        tile("eco","Eco Mode","Оптимизация записи и эффектов",9);
         for(auto& n:state["available"]){
             string name=n.get<string>();tile(name,name,"Встроенный модуль",4,true);
         }

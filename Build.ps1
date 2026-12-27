@@ -8,7 +8,7 @@ Set-Location -LiteralPath $PSScriptRoot
 New-Item -ItemType Directory -Force .stage,Build | Out-Null
 $version=$env:PRISM_BUILD_VERSION
 if(!$version){
- $version='2.1.3'
+ $version='2.1.4'
  if((Get-Command git -ErrorAction SilentlyContinue) -and ((Test-Path "$PSScriptRoot\.git") -or (Test-Path "$PSScriptRoot\..\..\.git"))){
   $latest=git tag --merged HEAD --sort=-v:refname --list 'v2.1.*' | Where-Object {$_ -match '^v2\.1\.[0-9]+$'} | Select-Object -First 1
   if($latest -and ([version]$latest.Substring(1) -gt [version]$version)){$version=$latest.Substring(1)}
