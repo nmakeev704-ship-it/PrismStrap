@@ -152,7 +152,25 @@ internal sealed class InstantReplay : IDisposable {
             }
         }
     }
-    internal void Save(){
+    internal void ConvertLatest(int bitrate){
+        lock(gate){
+            if(writer!=null&&writer.IsAlive){notice="Дождитесь сохранения";return;}
+            writer=new Thread(()=>ConvertClip(null,bitrate)){Name="PrismStrap MP4"};
+            writer.Start();
+        }
+    }
+    void ConvertClip(string file,int bitrate){
+        try{
+            if(file==null)file=ClipExport.Latest(Folder);
+            if(file==null){lock(gate){notice="Нет повторов AVI";}return;}
+            lock(gate){notice="Экспорт MP4…";}
+            ClipExport.Encode(file,bitrate);
+            lock(gate){notice="MP4 сохранён · Видео / PrismStrap";}
+        }catch(Exception e){
+            lock(gate){notice="Ошибка MP4 · "+e.HResult.ToString("X8")+" · AVI сохранён";}
+        }
+    }
+    internal void Save(int bitrate){
         lock(gate){
             if(error!=""&&frames.Count<2){notice=error;return;}
             if(writer!=null&&writer.IsAlive){notice="Повтор уже сохраняется";return;}
@@ -162,11 +180,11 @@ internal sealed class InstantReplay : IDisposable {
             var snapshot=frames.ToArray();
             int w=width,h=height;
             notice="Сохраняю повтор…";
-            writer=new Thread(()=>Export(snapshot,w,h,end)){Name="PrismStrap Save Replay"};
+            writer=new Thread(()=>Export(snapshot,w,h,end,bitrate)){Name="PrismStrap Save Replay"};
             writer.Start();
         }
     }
-    void Export(ReplayFrame[] snapshot,int w,int h,long end){
+    void Export(ReplayFrame[] snapshot,int w,int h,long end,int bitrate){
         string temp=null;
         try{
             Directory.CreateDirectory(Folder);
@@ -175,7 +193,8 @@ internal sealed class InstantReplay : IDisposable {
             using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
                 ReplayMovie.Write(stream,snapshot,w,h,end);
             File.Move(temp,file);
-            lock(gate){notice="Повтор сохранён · Видео / PrismStrap";}
+            if(bitrate>0)ConvertClip(file,bitrate);
+            else lock(gate){notice="Повтор сохранён · Видео / PrismStrap";}
         }catch(Exception e){
             lock(gate){notice="Ошибка записи · "+e.HResult.ToString("X8");}
         }finally{

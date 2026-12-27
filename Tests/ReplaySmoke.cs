@@ -7,7 +7,7 @@ using System.Text;
 // A one-second clip with two source timestamps. No game, desktop or microphone.
 class ReplaySmoke {
     static byte[] Frame(Color color){
-        using(var image=new Bitmap(64,36))
+        using(var image=new Bitmap(320,180))
         using(var data=new MemoryStream()){
             using(var g=Graphics.FromImage(image))g.Clear(color);
             image.Save(data,ImageFormat.Jpeg);
@@ -21,7 +21,7 @@ class ReplaySmoke {
     static void Main(){
         var frames=new[]{new ReplayFrame(5000,Frame(Color.Red)),new ReplayFrame(5500,Frame(Color.Blue))};
         using(var file=new MemoryStream()){
-            ReplayMovie.Write(file,frames,64,36,6000);
+            ReplayMovie.Write(file,frames,320,180,6000);
             var r=new BinaryReader(file);
             file.Position=0;
             Check(Tag(r)=="RIFF"&&r.ReadInt32()==file.Length-8&&Tag(r)=="AVI ","header");
@@ -51,6 +51,16 @@ class ReplaySmoke {
                 file.Position=next;
             }
             Check(file.Position==file.Length,"index end");
+            string dir=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"))).FullName;
+            try{
+                string avi=Path.Combine(dir,"Roblox-Test.avi");
+                File.WriteAllBytes(avi,file.ToArray());
+                ClipExport.Encode(ClipExport.Latest(dir),3);
+                var mp4=File.ReadAllBytes(Path.ChangeExtension(avi,"mp4"));
+                Check(mp4.Length>100&&Encoding.ASCII.GetString(mp4,4,4)=="ftyp","MP4 container");
+                Check(new FileInfo(avi).Length==file.Length,"original retained");
+                Console.WriteLine("MP4 export OK");
+            }finally{Directory.Delete(dir,true);}
         }
         Console.WriteLine("Replay AVI index, JPEG decode and 24 FPS timing OK");
     }

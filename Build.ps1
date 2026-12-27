@@ -8,7 +8,7 @@ Set-Location -LiteralPath $PSScriptRoot
 New-Item -ItemType Directory -Force .stage,Build | Out-Null
 $version=$env:PRISM_BUILD_VERSION
 if(!$version){
- $version='2.1.1'
+ $version='2.1.3'
  if((Get-Command git -ErrorAction SilentlyContinue) -and ((Test-Path "$PSScriptRoot\.git") -or (Test-Path "$PSScriptRoot\..\..\.git"))){
   $latest=git tag --merged HEAD --sort=-v:refname --list 'v2.1.*' | Where-Object {$_ -match '^v2\.1\.[0-9]+$'} | Select-Object -First 1
   if($latest -and ([version]$latest.Substring(1) -gt [version]$version)){$version=$latest.Substring(1)}
@@ -37,7 +37,7 @@ Fetch-PrismDependency json-3.11.3 https://github.com/nlohmann/json/releases/down
 $framework="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 $csc="$framework\csc.exe"
 $refs=@('System.Runtime.WindowsRuntime','System.Runtime','System.Runtime.InteropServices.WindowsRuntime','System.Threading.Tasks')|ForEach-Object{"/r:$framework\$_.dll"}
-$refs+=@('Graphics','Foundation','Media')|ForEach-Object{"/r:$env:windir\System32\WinMetadata\Windows.$_.winmd"}
+$refs+=@('Graphics','Foundation','Media','Storage')|ForEach-Object{"/r:$env:windir\System32\WinMetadata\Windows.$_.winmd"}
 $hashes=@()
 foreach($file in Get-ChildItem Modules -Filter '*.cs' -File){
  if($file.BaseName -notmatch '^[a-zA-Z0-9_-]+$'){throw "Invalid module name: $file"}

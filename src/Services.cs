@@ -39,9 +39,10 @@ partial class Engine {
     }
     void UpdateDiscord(){
         string id=RpcId;
-        bool wanted=attached && pid!=0 && s.discord && DiscordPresence.Valid(id);
-        if(rpc!=null && (!wanted || rpc.ApplicationId!=id || rpc.GamePid!=pid || rpc.Nickname!=username)){rpc.Dispose();rpc=null;}
-        if(wanted && rpc==null)rpc=new DiscordPresence(id,username,pid,sessionTime.Elapsed,BuildVersion);
+        string rpcNick=s.streamer?"Streamer":username;
+        bool wanted=!(s.streamer&&s.hideRpc)&&attached && pid!=0 && s.discord && DiscordPresence.Valid(id);
+        if(rpc!=null && (!wanted || rpc.ApplicationId!=id || rpc.GamePid!=pid || rpc.Nickname!=rpcNick)){rpc.Dispose();rpc=null;}
+        if(wanted && rpc==null)rpc=new DiscordPresence(id,rpcNick,pid,sessionTime.Elapsed,BuildVersion);
     }
     void StopFeatures(){
         if(rpc!=null){rpc.Dispose();rpc=null;}

@@ -172,6 +172,7 @@ void Interface::widgets(bool preview){
     if(on(settings,"ping")){
         int ms=state["latency"].get<int>();add(7,"Ping "+(ms<0?string("—"):to_string(ms))+" ms");
     }
+    if(on(settings,"stopwatch")&&on(settings,"watchHud"))add(10,val(state,"watch"));
     if(on(settings,"session"))add(-1,val(state,"session"));
     if(on(settings,"graph"))parts.push_back({-3,"",120});
     for(auto& n:state["labels"])add(-4,n.get<string>());
@@ -366,6 +367,38 @@ void Interface::cards(){
                 if(full("Дать доступ к ETW")){
                     if(enabled&&on(state,"enabled"))action="admin";else notify("Включите HUD и FPS");
                 }
+            }else if(key=="clipExport"){
+                note("Автоэкспорт новых AVI в MP4");
+                note("H.264 · исходный размер");
+                int rates[]={3,5,8};
+                for(int i=0;i<3;i++){
+                    int rate=rates[i];
+                    if(button(to_string(rate)+" Мбит/с",18+122*i,y,114,42,settings["bitrate"]==rate)){
+                        settings["bitrate"]=rate;dirty=true;
+                    }
+                }
+                y+=50;
+                if(full("Экспорт последнего AVI"))action="exportLatest";
+                if(full("Открыть папку"))action="replayFolder";
+            }else if(key=="streamer"){
+                note("Ник в HUD заменяется на Streamer");
+                option("Скрывать трек","hideTrack");
+                option("Приостановить RPC","hideRpc");
+                note("Не скрывает чат Roblox");
+            }else if(key=="stopwatch"){
+                option("Показать в HUD","watchHud");
+                if(full(on(state,"running")?"Пауза  ·  F6":"Старт  ·  F6")){
+                    if(!enabled){settings[key]=true;dirty=true;}
+                    action="watchToggle";
+                }
+                if(full("Отсечка  ·  F7")){
+                    if(on(state,"running"))action="watchLap";else notify("Запустите секундомер");
+                }
+                if(full("Сбросить"))action="watchReset";
+                note("Лучший круг  "+val(state,"best"));
+                for(auto& lap:state["laps"])note(lap.get<string>());
+            }else if(key=="player"&&on(settings,"streamer")){
+                note("Ник скрыт · Streamer Mode");
             }else if(key=="player"){
                 string value=val(settings,"nick");
                 note("Пустое поле — автоопределение");
@@ -452,6 +485,9 @@ void Interface::cards(){
         tile("effects","Эффекты","Bloom, Film Grain, Motion Blur",1);
     }else{
         tile("replay","Instant Replay",val(state,"replayStatus"),12);
+        tile("clipExport","Clip Export","AVI → MP4 · "+to_string(settings.at("bitrate").get<int>())+" Мбит/с",12);
+        tile("streamer","Streamer Mode","Приватность HUD и Discord",2);
+        tile("stopwatch","Stopwatch",val(state,"watch")+"  ·  F6 / F7",10);
         for(auto& n:state["available"]){
             string name=n.get<string>();tile(name,name,"Встроенный модуль",4,true);
         }

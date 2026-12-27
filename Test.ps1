@@ -65,8 +65,11 @@ try {
  if($LASTEXITCODE){throw 'RPC test failed'}
 } finally { Remove-Item -LiteralPath Build\RpcSmoke.exe }
 
-# Validate the replay container using synthetic frames only.
-& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /platform:x64 /target:exe /out:.stage\ReplaySmoke.exe /r:System.Drawing.dll src\ReplayMovie.cs Tests\ReplaySmoke.cs
+# Validate both containers using synthetic frames only.
+$framework="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
+$refs=@('System.Runtime.WindowsRuntime','System.Runtime','System.Runtime.InteropServices.WindowsRuntime','System.Threading.Tasks')|ForEach-Object{"/r:$framework\$_.dll"}
+$refs+=@('Graphics','Foundation','Media','Storage')|ForEach-Object{"/r:$env:windir\System32\WinMetadata\Windows.$_.winmd"}
+& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /platform:x64 /target:exe /out:.stage\ReplaySmoke.exe /r:System.Drawing.dll @refs src\ClipExport.cs src\ReplayMovie.cs Tests\ReplaySmoke.cs
 if($LASTEXITCODE){throw 'Replay test build failed'}
 & .\.stage\ReplaySmoke.exe
 if($LASTEXITCODE){throw 'Replay test failed'}

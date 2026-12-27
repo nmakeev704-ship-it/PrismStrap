@@ -20,7 +20,9 @@ public class Settings {
     public double length=9,gap=4,stroke=2,bloom,grain,blur;
     public List<string> favorites=new List<string>();
     public bool effects=true,graphics=false,discord=true;
-    public bool replay=false;
+    public bool replay=false,clipExport,streamer,stopwatch;
+    public bool hideTrack=true,hideRpc=true,watchHud=true;
+    public int bitrate=5;
     public int replaySeconds=30;
     public string discordId="";
     public bool rpcPreferenceSet;
@@ -40,6 +42,8 @@ partial class Engine {
     JavaScriptSerializer json=new JavaScriptSerializer();
     Settings s=new Settings();
     bool enabled=true,attached,menu,pressed,replayPressed;
+    readonly RunTimer timer=new RunTimer();
+    bool prevStart,prevLap;
     readonly InstantReplay replay=new InstantReplay();
     int beat,pid,fps,started;
     IntPtr game,overlay;
@@ -92,7 +96,7 @@ partial class Engine {
             if(m.Success)username=m.Groups[1].Value;
         }catch(IOException){}catch(UnauthorizedAccessException){}
     }
-    string Nick{get{return String.IsNullOrWhiteSpace(s.nick)?username:s.nick.Trim().TrimStart('@');}}
+    string Nick{get{return s.streamer?"Streamer":String.IsNullOrWhiteSpace(s.nick)?username:s.nick.Trim().TrimStart('@');}}
     void StartMeter(bool elevate){
         StopMeter();
         started=beat;
@@ -192,6 +196,8 @@ partial class Engine {
             s.length=9;s.stroke=2;s.gap=4;s.shape=0;
         }
         if(s.bloom<0||s.bloom>1||s.blur<0||s.blur>1||s.grain<0||s.grain>1)s.bloom=s.blur=s.grain=0;
+        if(s.bitrate!=3&&s.bitrate!=5&&s.bitrate!=8)s.bitrate=5;
+        if(!s.stopwatch)timer.Pause();
         if(s.replaySeconds!=15&&s.replaySeconds!=30&&s.replaySeconds!=60)s.replaySeconds=30;
         ValidateFeatures();
     }
@@ -205,7 +211,11 @@ partial class Engine {
         }
         try{
             switch(change.action){
-                case "saveReplay":if(s.replay)replay.Save();break;
+                case "watchToggle":if(s.stopwatch)timer.Toggle();break;
+                case "watchLap":if(s.stopwatch)timer.Lap();break;
+                case "watchReset":timer.Reset();break;
+                case "exportLatest":replay.ConvertLatest(s.bitrate);break;
+                case "saveReplay":if(s.replay)replay.Save(s.clipExport?s.bitrate:0);break;
                 case "replayFolder":
                     Directory.CreateDirectory(InstantReplay.Folder);
                     Process.Start(new ProcessStartInfo(InstantReplay.Folder){UseShellExecute=true});
@@ -256,9 +266,10 @@ partial class Engine {
     string Snapshot(){
         var t=sessionTime.Elapsed;
         string replayNotice=replay.TakeNotice();
-        var state=json.Serialize(new {build=BuildVersion,replayNotice,replayStatus=replay.Status,settings=s,enabled,available,labels=Labels(),fps,latency,nick=Nick,history,
-            session=((int)t.TotalHours).ToString("00")+t.ToString(@"\:mm\:ss"),error,notice,track,filterError,
-            status=rpc!=null?rpc.Status:!s.discord?"Discord выключен":DiscordPresence.Valid(RpcId)?"Ожидание игры":"Не задан Application ID", startup=File.Exists(StartupLink),update=File.Exists(UpdateFlag),
+        var state=json.Serialize(new {watch=timer.Time,running=timer.Running,laps=timer.Laps,best=timer.Best,
+            build=BuildVersion,replayNotice,replayStatus=replay.Status,settings=s,enabled,available,labels=Labels(),fps,latency,nick=Nick,history,
+            session=((int)t.TotalHours).ToString("00")+t.ToString(@"\:mm\:ss"),error,notice,track=s.streamer&&s.hideTrack?"Трек скрыт":track,filterError,
+            status=s.streamer&&s.hideRpc?"Скрыто Streamer Mode":rpc!=null?rpc.Status:!s.discord?"Discord выключен":DiscordPresence.Valid(RpcId)?"Ожидание игры":"Не задан Application ID", startup=File.Exists(StartupLink),update=File.Exists(UpdateFlag),
             measuring=beat-started<320});
         notice="";return state;
     }
@@ -276,7 +287,7 @@ partial class Engine {
                 if(!p.ProcessName.Equals("RobloxPlayerBeta",StringComparison.OrdinalIgnoreCase))return false;
             }
         }catch(ArgumentException){return false;}catch(System.ComponentModel.Win32Exception){return false;}
-        pid=id;attached=true;sessionTime.Restart();history.Clear();ReadName();return true;
+        timer.Reset();pid=id;attached=true;sessionTime.Restart();history.Clear();ReadName();return true;
     }
     int Run(int owner){
         Directory.CreateDirectory(folder);
@@ -307,7 +318,7 @@ partial class Engine {
                         lost=alive?0:lost+1;
                         if(lost>=3){
                             if(!File.Exists(StartupLink))break;
-                            pid=0;attached=false;sessionTime.Reset();history.Clear();game=IntPtr.Zero;lost=0;
+                            timer.Reset();pid=0;attached=false;sessionTime.Reset();history.Clear();game=IntPtr.Zero;lost=0;
                         }
                         UpdateDiscord();
                         if(beat%768==1&&(s.player||s.discord)&&nameFile!=null){
@@ -329,8 +340,16 @@ partial class Engine {
                     if(dirty&&beat>=saveAt)Save();
                     if(inGame)Probe();
                     replay.Update(s.replay&&attached?game:IntPtr.Zero,pid,inGame&&!menu,s.replaySeconds);
+                    bool f6=s.stopwatch&&(GetAsyncKeyState(0x75)&0x8000)!=0;
+                    bool f7=s.stopwatch&&(GetAsyncKeyState(0x76)&0x8000)!=0;
+                    if(inGame&&!menu&&s.stopwatch){
+                        if(f6&&!prevStart){timer.Toggle();send=true;}
+                        if(f7&&!prevLap){timer.Lap();send=true;}
+                    }
+                    prevStart=f6;prevLap=f7;
+                    if(timer.Running&&beat%4==0)send=true;
                     bool f8=s.replay&&(GetAsyncKeyState(0x77)&0x8000)!=0;
-                    if(s.replay&&inGame&&!menu&&f8&&!replayPressed)replay.Save();
+                    if(s.replay&&inGame&&!menu&&f8&&!replayPressed)replay.Save(s.clipExport?s.bitrate:0);
                     replayPressed=f8;
                     if(show||visible||beat%8==0){
                         var response=frame(show?game:IntPtr.Zero,menu?1:0,show&&send?Snapshot():null,out overlay);
@@ -373,6 +392,15 @@ partial class Engine {
                 e.s.menuScale=.85;e.s.nick="Тест";e.s.keyX=181;e.s.keyScale=.85;
                 e.Apply(e.json.Serialize(new Change{settings=e.s,action="verify"}));
                 if(e.s.menuScale!=.85||e.Nick!="Тест"||e.s.keyX!=181||e.s.keyScale!=.85||!e.notice.StartsWith("SHA-256"))return 9;
+                e.s.streamer=true;e.track="private-track";
+                if(e.Nick!="Streamer"||e.Snapshot().Contains("private-track"))return 11;
+                e.s.streamer=false;e.track="";e.s.stopwatch=true;
+                e.Apply("{\"action\":\"watchToggle\"}");Thread.Sleep(30);
+                e.Apply("{\"action\":\"watchLap\"}");
+                if(!e.timer.Running||e.timer.Laps.Length!=1||e.timer.Best=="—")return 12;
+                e.Apply("{\"action\":\"watchReset\"}");
+                if(e.timer.Running||e.timer.Laps.Length!=0)return 13;
+                e.s.stopwatch=false;
                 e.notice="";e.s.menuScale=2.0/3.0;
                 var frame=Renderer();IntPtr window;
                 return frame(IntPtr.Zero,2,e.Snapshot(),out window)==IntPtr.Zero?0:8;
