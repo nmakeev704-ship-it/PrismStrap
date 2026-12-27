@@ -21,10 +21,25 @@ static bool fallback=false,webReady=false;
 static HWND startButton,stopButton;
 static ComPtr<IStream> preview;
 static HRESULT failed();
-static bool closing,autoStart,testing;
+static bool closing,testing;
 static int cycles=0;
 static bool testFailed=false;
 static wstring exe,profile;
+static void removeLegacyShortcut(){
+    wchar_t folder[MAX_PATH];
+    if(FAILED(SHGetFolderPathW(nullptr,CSIDL_STARTUP,nullptr,0,folder)))return;
+    wstring shortcut=wstring(folder)+L"\\PrismStrap.lnk";
+    if(!PathFileExistsW(shortcut.c_str()))return;
+    ComPtr<IShellLinkW> link;
+    ComPtr<IPersistFile> file;
+    if(FAILED(CoCreateInstance(__uuidof(ShellLink),nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&link)))||
+       FAILED(link.As(&file))||FAILED(file->Load(shortcut.c_str(),STGM_READ)))return;
+    wchar_t target[MAX_PATH]={},args[256]={};
+    if(link->GetPath(target,MAX_PATH,nullptr,0)==S_OK && !_wcsicmp(target,exe.c_str()) &&
+       link->GetArguments(args,256)==S_OK && !wcscmp(args,L"--auto"))
+        DeleteFileW(shortcut.c_str());
+}
+
 
 static void trace(const wstring& text){
     if(testing)std::wofstream(L".stage\\loader-test.log",ios::app)<<text<<endl;
@@ -194,12 +209,14 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int){
     if(!argv)return 1;
     const wstring mode=argc>1?argv[1]:L"";
     LocalFree(argv);
-    autoStart=mode==L"--auto";
+    const bool legacy=mode==L"--auto";
     testing=mode==L"--test-loader";
-    bool loader=testing||mode.empty()||autoStart||mode==L"--updated";
+    bool loader=testing||mode.empty()||legacy||mode==L"--updated";
     CoInitializeEx(nullptr,loader?COINIT_APARTMENTTHREADED:COINIT_MULTITHREADED);
     try{
         if(!loader)return runEngine();
+        if(!testing)removeLegacyShortcut();
+        if(legacy)return 0;
         HANDLE lock=CreateMutex(nullptr,FALSE,L"Local\\PrismStrap.Launcher");
         if(!lock||GetLastError()==ERROR_ALREADY_EXISTS){
             if(testing)return 5;
@@ -226,10 +243,9 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int){
         DWORD corners=2;DwmSetWindowAttribute(window,33,&corners,sizeof(corners));
         SetTimer(window,1,120,nullptr);
         trace(L"window");
-        ShowWindow(window,autoStart?SW_SHOWMINNOACTIVE:SW_SHOWNORMAL);
-        if(!autoStart&&!IsWindowVisible(window))ShowWindow(window,SW_RESTORE);
+        ShowWindow(window,SW_SHOWNORMAL);
+        if(!IsWindowVisible(window))ShowWindow(window,SW_RESTORE);
         UpdateWindow(window);
-        if(autoStart)launch();
         SetTimer(window,2,12000,nullptr);
         if(FAILED(CreateCoreWebView2EnvironmentWithOptions(nullptr,(profile+L"\\WebView").c_str(),nullptr,
             Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(environment).Get())))failed();

@@ -508,7 +508,6 @@ void Interface::preferences(){
     if(button("Сбросить",619,rowY-66)){settings["tint"]="A9CBDD";settings["baseColor"]="0B0B0B";dirty=true;}
     toggle("Уведомления","alerts","Подтверждения переключений");
     toggle("Discord RPC","discord",val(state,"status").c_str());
-    toggle("Автозагрузка","startup","Ожидать Roblox при входе в Windows","startup");
     toggle("Локальная пересборка","update","Для доверенной папки с исходниками","update");
 }
 void Interface::music(){

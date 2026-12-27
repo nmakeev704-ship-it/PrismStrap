@@ -227,14 +227,6 @@ partial class Engine {
                     notice="SHA-256 · проверено: "+available.Length;break;
                 case "name":ReadName();break;
                 case "admin":if(s.fps&&enabled)StartMeter(true);break;
-                case "startup":
-                    if(File.Exists(StartupLink))File.Delete(StartupLink);
-                    else{
-                        dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-                        dynamic link=shell.CreateShortcut(StartupLink);
-                        link.TargetPath=exe;link.WorkingDirectory=root;link.Arguments="--auto";link.Save();
-                    }
-                    break;
                 case "update":
                     if(File.Exists(UpdateFlag))File.Delete(UpdateFlag);
                     else if(File.Exists(Path.Combine(root,"..","Update.ps1")))File.WriteAllText(UpdateFlag,root);
@@ -269,7 +261,7 @@ partial class Engine {
         var state=json.Serialize(new {watch=timer.Time,running=timer.Running,laps=timer.Laps,best=timer.Best,
             build=BuildVersion,replayNotice,replayStatus=replay.Status,settings=s,enabled,available,labels=Labels(),fps,latency,nick=Nick,history,
             session=((int)t.TotalHours).ToString("00")+t.ToString(@"\:mm\:ss"),error,notice,track=s.streamer&&s.hideTrack?"Трек скрыт":track,filterError,
-            status=s.streamer&&s.hideRpc?"Скрыто Streamer Mode":rpc!=null?rpc.Status:!s.discord?"Discord выключен":DiscordPresence.Valid(RpcId)?"Ожидание игры":"Не задан Application ID", startup=File.Exists(StartupLink),update=File.Exists(UpdateFlag),
+            status=s.streamer&&s.hideRpc?"Скрыто Streamer Mode":rpc!=null?rpc.Status:!s.discord?"Discord выключен":DiscordPresence.Valid(RpcId)?"Ожидание игры":"Не задан Application ID", update=File.Exists(UpdateFlag),
             measuring=beat-started<320});
         notice="";return state;
     }
@@ -316,10 +308,7 @@ partial class Engine {
                         try{using(var p=Process.GetProcessById(pid))alive=!p.HasExited;}
                         catch(ArgumentException){}
                         lost=alive?0:lost+1;
-                        if(lost>=3){
-                            if(!File.Exists(StartupLink))break;
-                            timer.Reset();pid=0;attached=false;sessionTime.Reset();history.Clear();game=IntPtr.Zero;lost=0;
-                        }
+                        if(lost>=3)break;
                         UpdateDiscord();
                         if(beat%768==1&&(s.player||s.discord)&&nameFile!=null){
                             nameFile.Refresh();

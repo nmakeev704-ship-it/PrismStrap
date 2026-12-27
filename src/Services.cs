@@ -92,7 +92,6 @@ partial class Engine {
             requestedStop=false;
         }catch(Exception e){filterError=e.GetBaseException().Message;}
     }
-    string StartupLink{get{return FilePath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup),"PrismStrap.lnk");}}
     string UpdateFlag{get{return FilePath.Combine(folder,"auto-update.txt");}}
     static System.Threading.Tasks.Task<T> MediaTask<T>(Windows.Foundation.IAsyncOperation<T> operation){
         var result=new System.Threading.Tasks.TaskCompletionSource<T>();
