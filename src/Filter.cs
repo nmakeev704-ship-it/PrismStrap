@@ -43,7 +43,7 @@ internal static class Filter {
     [MTAThread] internal static int Main(string[] args){
         try{
             SetProcessDPIAware();
-            if(args.Length!=12 && args.Length!=13)return 87;
+            if(args.Length<12 || args.Length>14)return 87;
             int pid;
             var game=new IntPtr(long.Parse(args[0]));
             var hud=new IntPtr(long.Parse(args[1]));
@@ -54,12 +54,14 @@ internal static class Filter {
             }
             float[] values=new float[12];
             for(int i=0;i<8;i++)values[2+i]=float.Parse(args[i+3],CultureInfo.InvariantCulture);
+            // Slot 10 is frame time. Older callers omit the trailing haze value.
+            if(args.Length==14)values[11]=float.Parse(args[13],CultureInfo.InvariantCulture);
             // The input pipe closes if the HUD exits or disables the filter.
             var stop=new Thread(delegate(){try{Console.ReadLine();}catch(IOException){}finally{done=true;}});
             stop.IsBackground=true;stop.Start();
             if(!GraphicsCaptureSession.IsSupported())return 10;
             return Run(game,hud,values,()=>GetForegroundWindow()==game,new IntPtr(long.Parse(args[11])),
-                args.Length==13?new IntPtr(long.Parse(args[12])):IntPtr.Zero);
+                args.Length>=13?new IntPtr(long.Parse(args[12])):IntPtr.Zero);
         }catch(UnauthorizedAccessException){return 5;}
         catch(Exception e){Console.Error.WriteLine(e.Message);return 11;}
     }

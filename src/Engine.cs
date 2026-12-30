@@ -17,7 +17,7 @@ public class Settings {
     public bool graph,keys,session,cross,dot=true,alerts=true;
     public string aimColor="65FBD5",tint="A9CBDD",baseColor="0B0B0B";
     public int shape;
-    public double length=9,gap=4,stroke=2,bloom,grain,blur;
+    public double length=9,gap=4,stroke=2,bloom,grain,blur,haze;
     public List<string> favorites=new List<string>();
     public bool effects=true,graphics=false,discord=true;
     public bool replay=false,clipExport,streamer,stopwatch;
@@ -195,6 +195,7 @@ partial class Engine {
         if(s.length<1||s.length>24||s.stroke<1||s.stroke>6||s.gap<0||s.gap>16||s.shape<0||s.shape>2){
             s.length=9;s.stroke=2;s.gap=4;s.shape=0;
         }
+        if(!(s.haze>=0 && s.haze<=1))s.haze=0;
         if(s.bloom<0||s.bloom>1||s.blur<0||s.blur>1||s.grain<0||s.grain>1)s.bloom=s.blur=s.grain=0;
         if(s.bitrate!=3&&s.bitrate!=5&&s.bitrate!=8)s.bitrate=5;
         if(!s.stopwatch)timer.Pause();
@@ -377,6 +378,11 @@ partial class Engine {
                 var e=new Engine();e.Validate();e.LoadModules();
                 e.s.modules.Add("Clock.dll");e.LoadModules();
                 if(e.Labels().Count!=1)return 7;
+                if(e.s.haze!=0)return 14;
+                e.s.haze=.55;e.Validate();
+                if(e.s.haze!=.55)return 15;
+                e.s.haze=2;e.Validate();
+                if(e.s.haze!=0)return 16;
                 if(Math.Abs(e.s.menuScale-2.0/3.0)>.001)return 10;
                 e.s.menuScale=.85;e.s.nick="Тест";e.s.keyX=181;e.s.keyScale=.85;
                 e.Apply(e.json.Serialize(new Change{settings=e.s,action="verify"}));

@@ -439,19 +439,20 @@ void Interface::cards(){
                 y+=49;
                 slider("Размер","length",1,24);slider("Толщина","stroke",1,6);slider("Отступ","gap",0,16);
             }else if(key=="graphics"){
-                const char* labels[]={"Естественный","Кино","Чёткость","Без эффектов"};
-                const double profiles[][5]={{1.04,1.10,1.06,.1,.28},{1.09,1.18,.88,.34,.14},{1.01,1.12,1,0,.64},{1,1,1,0,0}};
-                const char* names[]={"gamma","contrast","saturation","warmth","sharpness"};
-                for(int i=0;i<4;i++){
+                const char* labels[]={"Естественный","Кино","Чёткость","Без эффектов","Атмосфера"};
+                const double profiles[][6]={{1.04,1.10,1.06,.1,.28,0},{1.09,1.18,.88,.34,.14,0},{1.01,1.12,1,0,.64,0},{1,1,1,0,0,0},{1.03,1.09,1.07,.16,.18,.55}};
+                const char* names[]={"gamma","contrast","saturation","warmth","sharpness","haze"};
+                for(int i=0;i<5;i++){
                     bool selected=true;
-                    for(int j=0;j<5;j++)selected&=abs(num(settings,names[j])-profiles[i][j])<.001;
-                    if(button(labels[i],18+182*(i%2),y+48*(i/2),176,42,selected)){
-                        for(int j=0;j<5;j++)settings[names[j]]=profiles[i][j];
+                    for(int j=0;j<6;j++)selected&=abs(num(settings,names[j])-profiles[i][j])<.001;
+                    if(button(labels[i],18+182*(i%2),y+48*(i/2),i==4?358:176,42,selected)){
+                        for(int j=0;j<6;j++)settings[names[j]]=profiles[i][j];
                         if(i==3)for(auto name:{"bloom","grain","blur"})settings[name]=0;
                         dirty=true;
                     }
                 }
-                y+=102;
+                y+=150;
+                slider("Дымка","haze",0,1);
                 slider("Гамма","gamma",.7f,1.5f);slider("Контраст","contrast",.7f,1.35f);
                 slider("Насыщенность","saturation",0,1.5f);slider("Теплота","warmth",-1,1);
                 slider("Резкость","sharpness",0,1);

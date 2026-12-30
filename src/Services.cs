@@ -13,7 +13,7 @@ partial class Engine {
     string filterError="";
     bool requestedStop;
     int nextFilter,restarts;
-    bool NeutralGrade{get{return s.gamma==1 && s.contrast==1 && s.saturation==1 && s.warmth==0 && s.sharpness==0 && s.bloom==0 && s.grain==0 && s.blur==0;}}
+    bool NeutralGrade{get{return s.gamma==1 && s.contrast==1 && s.saturation==1 && s.warmth==0 && s.sharpness==0 && s.bloom==0 && s.grain==0 && s.blur==0 && s.haze==0;}}
     static readonly double[][] profiles={
         new[]{1.04,1.10,1.06,.10,.28},
         new[]{1.09,1.18,.88,.34,.14},
@@ -33,7 +33,7 @@ partial class Engine {
         }
     }
     void SetProfile(int i){
-        var a=profiles[i];
+        var a=profiles[i];s.haze=0;
         if(i==3)s.bloom=s.grain=s.blur=0;
         s.gamma=a[0];s.contrast=a[1];s.saturation=a[2];s.warmth=a[3];s.sharpness=a[4];
     }
@@ -83,8 +83,8 @@ partial class Engine {
             var path=exe;
             var hudHandle=overlay;
             var args=String.Format(CultureInfo.InvariantCulture,"{0} {1} {2} {3:F3} {4:F3} {5:F3} {6:F3} {7:F3} {8:F3} {9:F3} {10:F3} {11}",
-                game.ToInt64(),hudHandle.ToInt64(),pid,s.gamma,s.contrast,s.saturation,s.warmth,s.sharpness,s.effects?s.bloom:0,s.effects?s.grain:0,s.effects?s.blur:0,IntPtr.Zero.ToInt64());
-            args+=" "+IntPtr.Zero.ToInt64().ToString(CultureInfo.InvariantCulture);
+                game.ToInt64(),hudHandle.ToInt64(),pid,s.gamma,s.contrast,s.saturation,s.warmth,s.sharpness,s.effects?Math.Max(s.bloom,.45*s.haze):0,s.effects?s.grain:0,s.effects?s.blur:0,IntPtr.Zero.ToInt64());
+            args+=" 0 "+s.haze.ToString("F3",CultureInfo.InvariantCulture);
             using(File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
 
                 filter=Process.Start(new ProcessStartInfo(path,"--filter "+args){UseShellExecute=false,RedirectStandardInput=true,CreateNoWindow=true});

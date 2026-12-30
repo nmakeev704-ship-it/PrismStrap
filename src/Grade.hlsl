@@ -12,7 +12,7 @@ cbuffer Grade : register(b0) {
     float grain;
     float blur;
     float time;
-    float padding;
+    float haze;
 };
 
 float4 VS(uint id : SV_VertexID) : SV_Position {
@@ -46,6 +46,15 @@ float4 PS(float4 screen : SV_Position) : SV_Target {
     float luma = dot(c, float3(0.2126,0.7152,0.0722));
     c = lerp(luma.xxx, c, saturation);
     c += warmth * float3(0.23,0.025,-0.27) * c * (1.0-c);
+    if(haze>0){
+        // Screen-space approximation. Protect deep shadows and white highlights.
+        float y=(p.y+0.5)/h;
+        float horizon=1.0-smoothstep(0.0,0.46,abs(y-0.44));
+        float light=saturate(dot(c,float3(.2126,.7152,.0722)));
+        float weight=smoothstep(.04,.42,light)*(1-smoothstep(.78,.99,light));
+        float3 air=lerp(float3(.65,.80,.98),float3(1,.89,.73),horizon);
+        c=lerp(c,air,saturate(haze)*weight*(.08+.26*horizon));
+    }
     if(grain>0)c+=(frac(52.982*frac(dot(float2(p)+time,float2(.06711056,.00583715))))-.5)*grain*.16;
     return float4(saturate(c), 1);
 }
